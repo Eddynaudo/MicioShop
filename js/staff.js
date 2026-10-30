@@ -37,7 +37,7 @@ window.Staff = (() => {
     return `<div class="wrap staff">
       <div class="sbar" style="justify-content:space-between">
         <div><h1 style="font-size:1.6rem;margin:0">Area staff</h1><div class="muted small">${esc(st.me.name)} · ${ROLE[st.me.role]}</div></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">${isMgr() ? `<button class="btn btn-lilac btn-sm" data-act="sphone">📞 Ordine telefonico</button>` : ""}<a class="btn btn-ghost btn-sm" href="#/">Negozio</a><button class="btn btn-ghost btn-sm" data-act="slogout">Esci</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${isMgr() ? `<button class="btn btn-lilac btn-sm" data-act="sphone">📞 Ordine telefonico</button>` : ""}<button class="btn btn-ghost btn-sm" data-act="slogout" title="Esci dall'area staff e torna al negozio">Esci</button></div>
       </div>
       <nav class="stabs" aria-label="Sezioni staff">${tabs.map(([k, l]) => `<a href="#/staff/${k}" class="${k === tab ? "on" : ""}">${l}${k === "ordini" && st.cache.disputes ? `<span class="b">${st.cache.disputes}</span>` : ""}${k === "promozioni" && st.cache.proposals ? `<span class="b">${st.cache.proposals}</span>` : ""}</a>`).join("")}</nav>
       <div id="spane"><div class="loading"><span class="spin"></span></div></div></div>`;
@@ -633,7 +633,7 @@ window.Staff = (() => {
       if (error) { el.disabled = false; return toast("Codice non valido o scaduto: usa quello nuovo", 1); }
       await loadMe(); render(route().arg, true);
     },
-    slogout: async () => { clearInterval(st.timer); await sb.auth.signOut(); st.me = null; st.mfa = false; setPhoneOrder(false); render("", true); },
+    slogout: async () => { clearInterval(st.timer); await sb.auth.signOut(); st.me = null; st.mfa = false; setPhoneOrder(false); location.hash = "#/"; toast("Sei uscito dall'area staff"); },
     sphone: () => { setPhoneOrder(true); location.hash = "#/gatto"; toast("Aggiungi i prodotti al carrello, poi vai alla cassa"); },
     dshift: el => { st.day = addDays(st.day, +el.dataset.d); paint(); },
     dtoday: () => { st.day = todayRome(); paint(); },

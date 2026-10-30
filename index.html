@@ -20,7 +20,7 @@
 <link rel="preload" as="font" type="font/woff2" href="fonts/fredoka-latin-600-normal.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="fonts/nunito-latin-400-normal.woff2" crossorigin>
 <link rel="preload" as="image" href="img/hero-900.webp" imagesrcset="img/hero-900.webp 900w, img/hero-1600.webp 1600w" imagesizes="(max-width:900px) 100vw, 560px">
-<link rel="stylesheet" href="css/app.css?v=7">
+<link rel="stylesheet" href="css/app.css?v=8">
 </head>
 <body>
 <div id="phonebar"></div>
@@ -37,6 +37,8 @@
       <a href="#/consegne" data-nav="consegne">Dove consegniamo</a>
     </nav>
     <div class="sp"></div>
+    <span class="admintag">Area staff</span>
+    <button class="themebtn" id="themebtn" data-act="theme" type="button" aria-label="Cambia tema"></button>
     <a class="minebtn" href="#/miei">I miei ordini</a>
     <a class="acclink" id="acclink" href="#/account" aria-label="Il mio account"><span class="acct">Accedi</span></a>
     <a class="cartbtn" href="#/carrello" aria-label="Carrello">
@@ -63,8 +65,8 @@
 </a>
 
 <script src="vendor/supabase.js"></script>
-<script src="js/app.js?v=7"></script>
-<script src="js/staff.js?v=7"></script>
+<script src="js/app.js?v=8"></script>
+<script src="js/staff.js?v=8"></script>
 <script>
   if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>

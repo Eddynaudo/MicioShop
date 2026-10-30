@@ -642,13 +642,53 @@ const CONSENT_E = `Dichiaro di essere maggiorenne e di acconsentire al trattamen
 const consentBoxes = (pre, c = {}, last = 16) => `<label class="check" style="margin-bottom:10px"><input type="checkbox" id="${pre}_promo" ${c.promo_ok ? "checked" : ""}><span class="small">${CONSENT_D}</span></label>
   <label class="check" style="margin-bottom:${last}px"><input type="checkbox" id="${pre}_profiling" ${c.profiling_ok ? "checked" : ""}><span class="small">${CONSENT_E}</span></label>`;
 function pageInfo() {
-  const st = S.settings, c = company();
-  return `${pageHead("Condizioni di vendita e consegna")}
+  const st = S.settings, c = company(), mail = `<a href="mailto:${esc(c.mail)}">${esc(c.mail)}</a>`, wa = digits(st.whatsapp);
+  return `${pageHead("Condizioni di vendita e consegna", `Ultimo aggiornamento: ${PRIVACY_DATE}.`)}
   <div class="wrap" style="max-width:820px;padding-bottom:34px"><div class="card pad doc">
-    <h2>Chi vende</h2><p>MicioShop è un servizio di <b>${esc(c.name)}</b>${c.sede ? `, con sede in ${esc(c.sede)}` : ""}${c.piva ? `, P.IVA ${esc(c.piva)}` : ""}. Email: <a href="mailto:${esc(c.mail)}">${esc(c.mail)}</a>.</p>
-    <h2>Prezzi e pagamenti</h2><p>Tutti i prezzi sono in euro, IVA inclusa. Il totale mostrato alla conferma è quello che paghi. Puoi pagare alla consegna (contanti o POS) o con la carta.</p>
-    <h2>Consegne</h2><p>Consegniamo nel giorno fisso del tuo comune, nella fascia ${esc(st.fasciaOraria || "indicata")}. Puoi annullare un ordine fino al giorno prima della consegna da «I miei ordini». Per un problema con la consegna hai 7 giorni per segnalarlo.</p>
-    <h2>Abbonamenti</h2><p>Nessun vincolo: puoi saltare una consegna, cambiare prodotti, mettere in pausa o annullare quando vuoi.</p>
+    <h2>Chi vende</h2><p>MicioShop è un servizio di <b>${esc(c.name)}</b>${c.sede ? `, con sede in ${esc(c.sede)}` : ""}${c.piva ? `, P.IVA ${esc(c.piva)}` : ""}. Email: ${mail}${st.telefono ? `, telefono ${esc(st.telefono)}` : ""}.</p>
+    <h2>Prezzi e pagamenti</h2><p>Tutti i prezzi sono in euro, IVA inclusa. Il totale mostrato alla conferma è quello che paghi. Dopo l'ordine ti mandiamo un link sicuro per pagare con carta${st.pagamentoAllaConsegna ? "; dove indicato puoi anche pagare alla consegna" : ""}.</p>
+    <h2>Consegne</h2><p>Consegniamo noi, con il nostro furgone, nel giorno fisso del tuo comune, nella fascia ${esc(st.fasciaOraria || "indicata")}. Puoi annullare un ordine gratis fino al giorno prima della consegna da «I miei ordini» o scrivendoci.</p>
+    <h2>Abbonamenti</h2><p>Nessun vincolo: puoi saltare una consegna, cambiare prodotti, mettere in pausa o annullare quando vuoi. Ogni consegna dell'abbonamento è un acquisto a sé: le regole sui resi qui sotto valgono per ciascuna.</p>
+
+    <h2 id="resi">Resi e diritto di recesso</h2>
+    <h3>Controlla la merce quando te la consegniamo</h3>
+    <p>I prodotti non arrivano chiusi in un cartone: il nostro autista te li consegna sciolti, a mano, e li vedi uno per uno. Per questo ti chiediamo di <b>controllarli subito, davanti all'autista</b>: sacchi, buste, lattine e confezioni di lettiera devono essere chiusi, interi, non bucati né ammaccati, e con la data di scadenza leggibile.</p>
+    <ul>
+      <li>Se qualcosa non va, <b>dillo all'autista al momento</b>: lo riportiamo indietro e te lo sostituiamo o non te lo facciamo pagare.</li>
+      <li>Ritirando la merce senza segnalare nulla <b>confermi che le confezioni erano integre all'esterno</b> al momento della consegna. Non possiamo quindi accettare segnalazioni successive di danni visibili sulla confezione (sacco bucato o strappato, lattina ammaccata, busta aperta), perché dopo la consegna non possiamo sapere come sono avvenuti.</li>
+      <li>Se non sei in casa e ci autorizzi a lasciare la merce a un vicino, al portiere o davanti alla porta, il controllo lo fa chi la riceve, o lo fai tu appena la trovi: in quel caso segnalaci subito eventuali danni con una foto.</li>
+    </ul>
+    <p>Restano sempre i tuoi diritti di <b>garanzia legale</b> (articoli 128 e seguenti del Codice del Consumo) per i difetti che non si vedono dall'esterno: per esempio un prodotto già scaduto, guasto o non conforme all'interno di una confezione integra. Scrivici appena te ne accorgi, con una foto e il lotto stampato sulla confezione: lo sostituiamo o ti rimborsiamo.</p>
+
+    <h3>Ripensamento: 14 giorni</h3>
+    <p>Se acquisti come privato hai <b>14 giorni dal giorno della consegna</b> per recedere senza dare spiegazioni (articoli 52 e seguenti del Codice del Consumo).</p>
+    <ul>
+      <li><b>Come fare:</b> scrivici entro i 14 giorni a ${mail}${wa ? ` o su <a href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ""}, indicando il numero d'ordine e i prodotti. Puoi usare anche il modulo qui sotto, ma non è obbligatorio.</li>
+      <li><b>Restituzione:</b> entro 14 giorni dalla tua comunicazione puoi riportarci i prodotti oppure possiamo ritirarli noi nel primo giro utile del tuo comune. Il ritiro costa quanto la consegna (${eur(st.costoConsegna || 0)}); è gratis se il ritiro avviene insieme a una tua nuova consegna.</li>
+      <li><b>Rimborso:</b> entro 14 giorni dalla tua comunicazione, con lo stesso mezzo di pagamento, comprese le spese della consegna originaria. Possiamo aspettare a rimborsare finché non abbiamo ricevuto indietro i prodotti.</li>
+    </ul>
+
+    <h3>Cosa NON si può rendere</h3>
+    <p>Il diritto di ripensamento <b>non vale</b> (articolo 59 del Codice del Consumo) per:</p>
+    <ul>
+      <li><b>Cibo, snack, integratori e lettiera aperti</b>, o con la chiusura o il sigillo rotti: sono prodotti sigillati che, una volta aperti, non si possono rivendere per motivi igienici e di tutela della salute degli animali. Anche un sacco aperto e richiuso, o da cui manca una parte del contenuto, non si può rendere.</li>
+      <li><b>Prodotti freschi, refrigerati o che scadono a breve</b>, che rischiano di deteriorarsi rapidamente.</li>
+      <li><b>Prodotti fatti su misura o personalizzati</b> su tua richiesta (per esempio con il nome del tuo animale).</li>
+    </ul>
+
+    <h3>Quando NON hai diritto al reso</h3>
+    <ul>
+      <li>Se sono passati <b>più di 14 giorni</b> dalla consegna senza che tu ci abbia scritto.</li>
+      <li>Se il prodotto rientra tra quelli che <b>non si possono rendere</b> (vedi sopra).</li>
+      <li>Se acquisti <b>non come privato</b> ma per un'attività, un'associazione o un ente (per esempio con partita IVA, per un allevamento, una pensione o un'associazione di volontari): il diritto di ripensamento è riservato ai consumatori.</li>
+      <li>Per i <b>danni visibili sulla confezione</b> non segnalati al momento della consegna (vedi «Controlla la merce»).</li>
+    </ul>
+    <p>Gli accessori (ciotole, giochi, tiragraffi, trasportini) si possono rendere se sono integri e nella loro confezione. Se li restituisci usati più di quanto serve per provarli, o rovinati, possiamo trattenere dal rimborso la perdita di valore.</p>
+
+    <h3>Modulo di recesso (facoltativo)</h3>
+    <p class="small">Destinatario: ${esc(c.name)}${c.sede ? `, ${esc(c.sede)}` : ""}, ${esc(c.mail)}<br>
+    Con la presente notifico il recesso dal mio contratto di vendita dei seguenti beni: … · Ordinato il … / ricevuto il … · Numero d'ordine … · Nome e cognome … · Indirizzo … · Firma (solo se il modulo è inviato su carta) · Data …</p>
+
     <h2>I tuoi dati</h2><p>Leggi l'<a href="#/privacy">informativa privacy</a> e la <a href="#/cookie">cookie policy</a>.</p>
   </div></div>`;
 }
@@ -848,12 +888,23 @@ function pageAccount(arg) {
   </div>`;
 }
 
+/* ===== area staff: tema scuro e testata ridotta ===== */
+function adminTheme() { try { return localStorage.getItem("ms_admin_tema") === "chiaro" ? "light" : "dark"; } catch { return "dark"; } }
+function applyAdmin(on) {
+  const h = document.documentElement;
+  if (on) { h.dataset.admin = "1"; h.dataset.theme = adminTheme(); } else { delete h.dataset.admin; delete h.dataset.theme; }
+  const b = $("#themebtn"); if (b) b.innerHTML = h.dataset.theme === "dark" ? "☀️ <span>Chiaro</span>" : "🌙 <span>Scuro</span>";
+  const br = $(".brand"); if (br) br.setAttribute("href", on ? "#/staff" : "#/");
+  const m = document.querySelector("meta[name=theme-color]"); if (m) m.content = on && h.dataset.theme === "dark" ? "#121016" : "#0b4fb3";
+}
+
 /* ===== navigazione ===== */
 function route() { const h = location.hash.replace(/^#\/?/, ""); const [page = "", arg = ""] = h.split("/"); return { page: page || "home", arg: decodeURIComponent(arg) }; }
 async function render() {
   const app = $("#app"), r = route();
   const isNew = S.lastHash !== location.hash; S.lastHash = location.hash;
   document.body.dataset.page = r.page;
+  applyAdmin(r.page === "staff");
   $$("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === r.page || (r.page === "p" && S.byId[r.arg]?.species === a.dataset.nav)));
   if (!S.ready) return;
   if (r.page === "staff") { await window.Staff.render(r.arg, isNew); if (isNew) scrollTo(0, 0); return; }
@@ -955,6 +1006,7 @@ const ACT = {
   petadd: () => { if (S.co.pets.length >= 6) return; S.co.pets.push({ nome: "", specie: "gatto" }); $("#pets").innerHTML = petsHtml(); $$("#pets input").at(-1).focus(); },
   petdel: el => { S.co.pets.splice(+el.dataset.i, 1); $("#pets").innerHTML = petsHtml(); },
   placeorder: (el, e) => { e.preventDefault(); placeOrder(); },
+  theme: () => { const next = adminTheme() === "dark" ? "chiaro" : "scuro"; try { localStorage.setItem("ms_admin_tema", next); } catch {} applyAdmin(true); },
   phoneoff: () => { setPhoneOrder(false); location.hash = "#/staff/giro"; },
   startsub: () => { S.sub.on = true; saveCart(); location.hash = "#/gatto"; toast("Aggiungi i prodotti: nel carrello trovi l'abbonamento già attivo"); },
   install: async () => { if (!S.installEvt) return; S.installEvt.prompt(); await S.installEvt.userChoice.catch(() => {}); S.installEvt = null; render(); },
