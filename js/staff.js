@@ -253,7 +253,11 @@ window.Staff = (() => {
     const list = rows.filter(p => (!f.sp || p.species === f.sp) && (!f.cat || p.category === f.cat) && (!f.low || p.stock <= p.min_stock)
       && (!t || [p.name, p.brand, p.size].join(" ").toLowerCase().includes(t)));
     const low = rows.filter(p => p.available && p.stock <= p.min_stock).length;
-    return `<div class="sbar">
+    const dogOnNow = S.settings.caneAttivo !== false;
+    return `<div class="card pad dogswitch"><div><b>🐶 Sezione cane: ${dogOnNow ? `<span class="pill attivo">attiva</span>` : `<span class="pill annullato">disattivata</span>`}</b>
+        <div class="small muted">${dogOnNow ? "I clienti vedono la voce «Cane», i prodotti per cani e il riquadro in home." : "I clienti vedono solo il gatto. I prodotti per cani restano qui in magazzino, pronti da riaccendere."}</div></div>
+        <button class="btn btn-sm ${dogOnNow ? "btn-ghost" : "btn-pri"}" data-act="dogtoggle">${dogOnNow ? "Disattiva" : "Attiva"}</button></div>
+      <div class="sbar">
       <button class="btn btn-pri btn-sm" data-act="pnew">+ Nuovo prodotto</button>
       <select class="in" id="msp" style="width:auto"><option value="">Gatto e cane</option><option value="gatto" ${f.sp === "gatto" ? "selected" : ""}>Gatto</option><option value="cane" ${f.sp === "cane" ? "selected" : ""}>Cane</option></select>
       <select class="in" id="mcat" style="width:auto"><option value="">Tutte le categorie</option>${CAT_ORDER.map(c => `<option value="${c}" ${f.cat === c ? "selected" : ""}>${CATS[c]}</option>`).join("")}</select>
@@ -519,6 +523,7 @@ window.Staff = (() => {
     const chk = (k, l, h) => `<label class="check" style="margin-bottom:10px"><input type="checkbox" data-setb="${k}" ${s[k] ? "checked" : ""}><span>${l}${h ? `<br><span class="small muted" style="font-weight:600">${h}</span>` : ""}</span></label>`;
     return `<div class="card pad block"><h3>Apertura e pagamenti</h3>
         ${chk("ordiniAperti", "Ordini aperti", "Spento: i clienti vedono prodotti e carrello, ma al posto della cassa trovano la pagina «Apriamo a breve» per lasciare il contatto. Lo staff può sempre inserire ordini telefonici.")}
+        ${chk("caneAttivo", "Sezione cane attiva", "Spento: spariscono la voce «Cane», i prodotti per cani e il riquadro del cane in home; il sito non accetta ordini con prodotti per cani. Gli abbonamenti già attivi non cambiano e negli ordini telefonici li vedi sempre.")}
         ${chk("pagamentoAllaConsegna", "Accetta anche il pagamento alla consegna dal sito", "Spento: il cliente paga solo con il link che gli mandi.")}
         <div class="row">${inp("scontoBenvenuto", "Sconto di benvenuto %", "number", "Per chi lascia il contatto o si iscrive, sul primo ordine")}${inp("codiceBenvenuto", "Codice di benvenuto", "text", "Il codice da usare nel carrello")}</div></div>
       <div class="card pad block"><h3>Negozio e contatti</h3>
@@ -684,6 +689,16 @@ window.Staff = (() => {
     cfilt: el => { (st.filt.clienti = st.filt.clienti || { s: "tutti", q: "" }).s = el.dataset.v; paint(); },
     copen: el => customerModal(el.dataset.id),
     cnew: () => newCustomerModal(),
+    dogtoggle: async el => {
+      const on = S.settings.caneAttivo === false;
+      if (!on && !confirm("Disattivare la sezione cane? I clienti vedranno solo i prodotti per il gatto.")) return;
+      el.disabled = true;
+      try {
+        const cur = ok(await sb.from("settings").select("data").eq("id", 1).maybeSingle()).data;
+        cur.caneAttivo = on; ok(await sb.from("settings").update({ data: cur }).eq("id", 1));
+        S.settings = cur; $("#foot").innerHTML = footer(); toast(on ? "Sezione cane attivata" : "Sezione cane disattivata"); reload();
+      } catch (e) { el.disabled = false; toast(errMsg(e), 1); }
+    },
     csave: async el => {
       const v = id => ($("#" + id)?.value || "").trim(), c = st.cache.customers.find(x => x.id === el.dataset.id);
       const patch = { name: v("cu_name"), phone: v("cu_phone") || null, city: v("cu_city") || null, address: v("cu_addr") || null, address_notes: v("cu_addn") || null, staff_notes: v("cu_notes") || null, promo_ok: $("#cu_promo").checked, profiling_ok: $("#cu_profiling").checked };

@@ -395,3 +395,6 @@ html[data-theme=dark] .note{color:#bfe9f0} html[data-theme=dark] .note.warn{colo
 html[data-theme=dark] :is(.thumb40,.line .thumb){background:#2a2631}
 html[data-theme=dark] .ov{background:rgba(0,0,0,.6)}
 html[data-theme=dark] .brand b{color:var(--ink)}
+/* sezione cane spenta dall'area staff */
+html[data-nocane] :is([data-nav=cane],[data-dog]){display:none!important}
+.dogswitch{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:14px 16px}

@@ -138,6 +138,8 @@ const zones = () => S.settings.zone || [];
 const zoneDays = z => (z.giorni || []).map(d => DAYS[d]).join(" e ");
 
 /* ===== carrello ===== */
+/* Sezione cane: si accende e spegne dall'area staff (Impostazioni o Magazzino). Lo staff negli ordini telefonici la vede sempre. */
+const dogOn = () => S.settings.caneAttivo !== false || !!S.phoneOrder;
 function saveCart() { LS.set("ms_cart", S.cart); LS.set("ms_sub", S.sub); updateCartBadge(); }
 function qtyOf(id) { return (S.cart.find(l => l.id === id) || {}).qty || 0; }
 function setQty(id, q) {
@@ -208,7 +210,7 @@ const pageHead = (h, sub) => `<div class="shop-head"><div class="wrap"><h1>${h}<
 /* ===== pagine ===== */
 function pageHome() {
   const st = S.settings, feat = S.products.filter(p => p.featured && p.available && p.species === "gatto").slice(0, 8);
-  const dogs = S.products.filter(p => p.species === "cane" && p.available).length;
+  const dogs = dogOn() ? S.products.filter(p => p.species === "cane" && p.available).length : 0;
   return `
   <section class="hero"><div class="wrap">
     <div>
@@ -273,7 +275,7 @@ function pageShop(species) {
       cat ? "Umido, crocchette, diete veterinarie, lettiere e snack. Tutto arriva insieme, nel giorno di consegna del tuo comune."
           : "Una piccola selezione per il cane: i sacchi grandi te li portiamo in casa, insieme alla pappa del gatto.")}
   <div class="wrap">
-    <div class="species"><a href="#/gatto" class="${cat ? "on" : ""}">🐱 Gatto</a><a href="#/cane" class="${!cat ? "on" : ""}">🐶 Cane</a></div>
+    ${dogOn() ? `<div class="species"><a href="#/gatto" class="${cat ? "on" : ""}">🐱 Gatto</a><a href="#/cane" class="${!cat ? "on" : ""}">🐶 Cane</a></div>` : ""}
     <div class="chips" role="group" aria-label="Categorie">
       <button class="chip ${!f.cat ? "on" : ""}" data-act="cat" data-v="">Tutti</button>
       ${cats.map(c => `<button class="chip ${f.cat === c ? "on" : ""}" data-act="cat" data-v="${c}">${CATS[c]}</button>`).join("")}
@@ -583,7 +585,7 @@ function subEditModal(s, onSave) {
       <div class="chips" style="margin-bottom:12px">${[2, 4, 6].map(w => `<button class="chip ${weeks === w ? "on" : ""}" data-w="${w}">ogni ${w} settimane</button>`).join("")}</div>
       <div>${lines.map((l, i) => { const p = S.byId[l.id]; return p ? `<div class="line" style="grid-template-columns:48px 1fr auto"><span class="thumb" style="width:48px;height:48px">${art(p)}</span><div><b>${esc(p.name)}</b><span class="muted small">${esc(p.size || "")} · ${eur(p.price)}</span></div>
         <span class="stepper"><button data-i="${i}" data-d="-1">−</button><span>${l.qty}</span><button data-i="${i}" data-d="1">+</button></span></div>` : ""; }).join("")}</div>
-      <label class="f" style="margin-top:12px"><span>Aggiungi un prodotto</span><select class="in" id="addp"><option value="">Scegli…</option>${["gatto", "cane"].map(sp => `<optgroup label="${sp === "gatto" ? "Gatto" : "Cane"}">${avail.filter(p => p.species === sp && !lines.some(l => l.id === p.id)).map(p => `<option value="${esc(p.id)}">${esc(p.name)} · ${esc(p.size || "")} · ${eur(p.price)}</option>`).join("")}</optgroup>`).join("")}</select></label>
+      <label class="f" style="margin-top:12px"><span>Aggiungi un prodotto</span><select class="in" id="addp"><option value="">Scegli…</option>${(dogOn() ? ["gatto", "cane"] : ["gatto"]).map(sp => `<optgroup label="${sp === "gatto" ? "Gatto" : "Cane"}">${avail.filter(p => p.species === sp && !lines.some(l => l.id === p.id)).map(p => `<option value="${esc(p.id)}">${esc(p.name)} · ${esc(p.size || "")} · ${eur(p.price)}</option>`).join("")}</optgroup>`).join("")}</select></label>
       <p class="small muted">Sconto abbonamento del ${esc(st.scontoAbbonamento || 0)}% già incluso a ogni consegna.</p>
       <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" data-act="close" style="flex:0">Indietro</button><button class="btn btn-pri" id="savesub" style="flex:0">Salva</button></div>`;
     $$("[data-w]", m).forEach(b => b.onclick = () => { weeks = +b.dataset.w; draw(); });
@@ -599,7 +601,7 @@ function pageSubscription() {
   return `${pageHead("L'abbonamento MicioShop", `Scegli la pappa e la lettiera una volta: arrivano da sole ogni 2, 4 o 6 settimane, nel giorno del tuo comune, con lo sconto del ${esc(st.scontoAbbonamento || 0)}%.`)}
   <div class="wrap">
     <div class="steps" style="margin-top:6px">
-      <div class="card step"><h3>Riempi il carrello</h3><p>Cibo, lettiera, snack: per gatto e cane.</p></div>
+      <div class="card step"><h3>Riempi il carrello</h3><p>Cibo, lettiera, snack${dogOn() ? ": per gatto e cane" : " per il tuo gatto"}.</p></div>
       <div class="card step"><h3>Spunta «abbonamento»</h3><p>Nel carrello scegli ogni quante settimane. Lo sconto vale già dal primo ordine.</p></div>
       <div class="card step"><h3>Arriva da solo</h3><p>Due giorni prima prepariamo il tuo ordine. Il giorno prima ti avvisiamo su WhatsApp.</p></div>
       <div class="card step"><h3>Lo gestisci tu</h3><p>Da «I miei ordini» salti, sposti il giorno, cambi prodotti o metti in pausa.</p></div>
@@ -803,7 +805,7 @@ function footer() {
   const st = S.settings, wa = digits(st.whatsapp), c = company();
   return `<div class="wrap">
     <div><a class="brand" href="#/"><img src="img/logo.webp" alt="" width="64" height="64"><b>Micio<span>Shop</span></b></a><p class="muted" style="margin-top:10px;max-width:30em">${esc(st.slogan || "")} Recco, Santa Margherita, Rapallo, Chiavari, Lavagna e Sestri Levante.</p></div>
-    <div><b>Negozio</b><a href="#/gatto">Per il gatto</a><a href="#/cane">Per il cane</a><a href="#/abbonamento">Abbonamento</a><a href="#/consegne">Dove consegniamo</a><a href="#/miei">I miei ordini</a></div>
+    <div><b>Negozio</b><a href="#/gatto">Per il gatto</a><a href="#/cane" data-dog>Per il cane</a><a href="#/abbonamento">Abbonamento</a><a href="#/consegne">Dove consegniamo</a><a href="#/miei">I miei ordini</a></div>
     <div><b>Contatti</b>${st.telefono ? `<a href="tel:${esc(digits(st.telefono))}">📞 ${esc(st.telefono)}</a>` : ""}${wa ? `<a href="https://wa.me/${wa}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}${st.email ? `<a href="mailto:${esc(st.email)}">✉️ ${esc(st.email)}</a>` : ""}<a href="#/info">Condizioni di vendita</a><a href="#/privacy">Privacy</a><a href="#/cookie">Cookie</a><a href="#/staff">Area staff</a></div>
     <div class="legal">© ${new Date().getFullYear()} ${esc(c.name)}${c.piva ? ` - P.IVA ${esc(c.piva)}` : ""}</div>
   </div>`;
@@ -905,6 +907,12 @@ async function render() {
   const isNew = S.lastHash !== location.hash; S.lastHash = location.hash;
   document.body.dataset.page = r.page;
   applyAdmin(r.page === "staff");
+  const dog = !S.ready || dogOn(); document.documentElement.toggleAttribute("data-nocane", !dog);
+  if (!dog && S.ready) {
+    if (r.page === "cane" || (r.page === "p" && S.byId[r.arg]?.species === "cane")) { location.replace("#/gatto"); return; }
+    const before = S.cart.length; S.cart = S.cart.filter(l => S.byId[l.id]?.species !== "cane");
+    if (S.cart.length !== before) { saveCart(); toast("Per ora vendiamo solo prodotti per il gatto: abbiamo tolto dal carrello quelli per il cane"); }
+  }
   $$("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === r.page || (r.page === "p" && S.byId[r.arg]?.species === a.dataset.nav)));
   if (!S.ready) return;
   if (r.page === "staff") { await window.Staff.render(r.arg, isNew); if (isNew) scrollTo(0, 0); return; }

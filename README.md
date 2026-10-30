@@ -3,7 +3,7 @@
 Negozio online di cibo, lettiera e snack per **gatti** (con una piccola sezione **cane**), con **consegna in casa fatta da noi col furgone** in sei comuni del Tigullio: Recco, Santa Margherita Ligure, Rapallo, Chiavari, Lavagna e Sestri Levante. Abbonamento che si rinnova da solo, giri fissi per comune, area staff per titolare e autisti.
 
 - **Sito:** https://www.micioshop.com (dominio su Register.it, pubblicato con GitHub Pages)
-- **Titolare:** Myvikon S.r.l. · P.IVA 02530810999 · Via XX Settembre 3/5, 16121 Genova · infomyvikon@gmail.com
+- **Titolare:** MBL di Pietro M. Pallavicino · P.IVA 02194410995 · Via XX Settembre 3/5, 16121 Genova · mblwebapp@gmail.com
 - **Database:** Supabase, progetto **MicioShop** (ref `bttchebcnkbohqhiqyyf`)
 - **Codice:** questo repository, sito statico senza passaggio di build
 
