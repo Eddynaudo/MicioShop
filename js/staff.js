@@ -342,6 +342,7 @@ window.Staff = (() => {
       <div class="sbar">
         <div class="chips">${[["tutti", "Tutti"], ["account", "Con account"], ["lista_attesa", "Lista d'attesa"], ["promo", "Accettano promozioni"]].map(([k, l]) => `<button class="chip ${f.s === k ? "on" : ""}" data-act="cfilt" data-v="${k}">${l}</button>`).join("")}</div>
         <label class="search" style="max-width:280px"><span class="sr">Cerca</span>${ICO.search}<input class="in" id="cq" type="search" placeholder="Nome, email, telefono, comune…" value="${esc(f.q)}"></label>
+        <button class="btn btn-pri btn-sm" data-act="cnew">+ Nuovo cliente</button>
         <button class="btn btn-ghost btn-sm" data-act="ccsv">⬇ Contatti per le promozioni (CSV)</button>
       </div>
       ${list.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>Nome</th><th>Contatti</th><th>Comune</th><th>Stato</th><th>Promo</th><th>Dal</th><th></th></tr></thead>
@@ -350,6 +351,37 @@ window.Staff = (() => {
         <td>${c.promo_ok ? "✓" : "—"}</td><td class="small">${fmtDate(c.created_at.slice(0, 10), { day: "numeric", month: "short", year: "2-digit" })}</td>
         <td><button class="btn btn-ghost btn-xs" data-act="copen" data-id="${c.id}">Apri</button></td></tr>`).join("")}</tbody></table></div>`
       : `<div class="empty"><div class="big">🐾</div><p>Nessun cliente per ora. Chi lascia il contatto nella pagina «Apriamo a breve» o si iscrive compare qui.</p></div>`}`;
+  }
+  function newCustomerModal() {
+    const towns = (S.settings.zone || []).map(z => z.comune).filter(Boolean);
+    const m = modal(`${mh("Nuovo cliente", "Per chi conosci di persona o ti chiama: lo trovi poi in Clienti e in Account")}
+      <div class="row"><label class="f"><span>Nome e cognome *</span><input class="in" id="nc_name" autocomplete="off"></label><label class="f"><span>Cellulare</span><input class="in" id="nc_phone" type="tel" autocomplete="off"></label></div>
+      <div class="row"><label class="f"><span>Email</span><input class="in" id="nc_email" type="email" autocomplete="off" autocapitalize="off"></label>
+        <label class="f"><span>Comune</span><input class="in" id="nc_city" list="nc_towns" autocomplete="off" placeholder="Scegli o scrivi"><datalist id="nc_towns">${towns.map(t => `<option value="${esc(t)}">`).join("")}</datalist></label></div>
+      <div class="row"><label class="f"><span>Indirizzo</span><input class="in" id="nc_addr" autocomplete="off"></label><label class="f"><span>Scala, piano, citofono</span><input class="in" id="nc_addn" autocomplete="off"></label></div>
+      <label class="f"><span>Note interne (il cliente non le vede)</span><textarea class="in" id="nc_notes" placeholder="Es. conosciuto al mercato di Chiavari, ha due gatti anziani"></textarea></label>
+      <p class="small muted" style="margin:0 0 8px">Serve almeno il cellulare o l'email.</p>
+      <label class="check" style="margin-bottom:8px"><input type="checkbox" id="nc_promo"> <span>Il cliente mi ha dato il consenso a ricevere promozioni e sconti</span></label>
+      <label class="check" style="margin-bottom:14px"><input type="checkbox" id="nc_login"> <span>Crea anche il suo accesso al sito e mandagli l'email per scegliere la password <small class="muted">(serve l'email)</small></span></label>
+      <div class="row" style="justify-content:flex-end"><span style="display:flex;gap:8px;flex:0"><button class="btn btn-ghost" data-act="close">Indietro</button><button class="btn btn-pri" id="nc_save">Crea cliente</button></span></div>`);
+    $("#nc_save", m).onclick = async () => {
+      const v = id => ($("#" + id, m).value || "").trim(), btn = $("#nc_save", m);
+      const p = { name: v("nc_name"), phone: v("nc_phone"), email: v("nc_email").toLowerCase(), city: v("nc_city"), address: v("nc_addr"), address_notes: v("nc_addn"),
+        staff_notes: v("nc_notes"), promo_ok: $("#nc_promo", m).checked, create_login: $("#nc_login", m).checked };
+      if (!p.name) return toast("Scrivi nome e cognome", 1);
+      if (!p.phone && !p.email) return toast("Serve almeno il cellulare o l'email", 1);
+      if (p.create_login && !p.email) return toast("Per creare l'accesso serve l'email del cliente", 1);
+      btn.disabled = true;
+      try {
+        await rpc("staff_customer_create", { p });
+        let msg = "Cliente creato";
+        if (p.create_login) {
+          const { error } = await sb.auth.resetPasswordForEmail(p.email, { redirectTo: location.origin + "/" });
+          msg = error ? "Cliente creato, ma l'email non è partita: riprova da «🔑 Invia email per nuova password»" : `Cliente creato: email per la password inviata a ${p.email}`;
+        }
+        toast(msg); closeModal(); reload();
+      } catch (e) { btn.disabled = false; toast(errMsg(e), 1); }
+    };
   }
   async function customerModal(id) {
     const c = st.cache.customers.find(x => x.id === id); if (!c) return;
@@ -514,13 +546,26 @@ window.Staff = (() => {
 
   /* ----- account ----- */
   async function vAccount() {
-    const rows = ok(await sb.from("profiles").select("*").order("active", { ascending: false }).order("role").order("name"));
-    return `<div class="sbar"><button class="btn btn-pri btn-sm" data-act="unew">+ Nuovo account</button>
+    const [rows, custs] = await Promise.all([
+      sb.from("profiles").select("*").order("active", { ascending: false }).order("role").order("name").then(ok),
+      sb.from("customers").select("*").order("created_at", { ascending: false }).limit(1000).then(ok)
+    ]);
+    st.cache.customers = custs;
+    const cl = custs.slice(0, 15);
+    return `<h3>Staff</h3><div class="sbar"><button class="btn btn-pri btn-sm" data-act="unew">+ Nuovo account</button>
       <span class="small muted">${st.me.role === "titolare" ? "Il titolare può creare e modificare gli account degli autisti." : "Il tecnico gestisce tutti gli account."}</span></div>
       <div class="tablewrap"><table class="t"><thead><tr><th>Nome</th><th>Utente</th><th>Ruolo</th><th>Telefono</th><th>Stato</th><th></th></tr></thead>
       <tbody>${rows.map(u => `<tr><td><b>${esc(u.name)}</b>${u.id === st.me.id ? ` <span class="pill">tu</span>` : ""}</td><td>${esc(u.username)}</td><td>${ROLE[u.role]}</td><td>${esc(u.phone || "")}</td>
         <td>${u.active ? `<span class="pill attivo">Attivo</span>` : `<span class="pill annullato">Disattivato</span>`}</td>
-        <td>${st.me.role === "tecnico" || u.role === "autista" ? `<button class="btn btn-ghost btn-xs" data-act="uedit" data-id="${u.id}">Modifica</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+        <td>${st.me.role === "tecnico" || u.role === "autista" ? `<button class="btn btn-ghost btn-xs" data-act="uedit" data-id="${u.id}">Modifica</button>` : ""}</td></tr>`).join("")}</tbody></table></div>
+      <h3 style="margin-top:22px">Clienti <span class="pill">${custs.length}</span></h3>
+      <div class="sbar"><button class="btn btn-pri btn-sm" data-act="cnew">+ Nuovo cliente</button><a class="btn btn-ghost btn-sm" href="#/staff/clienti">Apri Clienti</a>
+        <span class="small muted">${custs.filter(c => c.auth_id).length} con accesso al sito${custs.length > cl.length ? ` · qui gli ultimi ${cl.length}` : ""}</span></div>
+      ${cl.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>Nome</th><th>Accesso (email)</th><th>Cellulare</th><th>Comune</th><th>Stato</th><th></th></tr></thead>
+      <tbody>${cl.map(c => `<tr><td><b>${esc(c.name)}</b></td><td class="small">${esc(c.email || "—")}</td><td>${esc(c.phone || "")}</td><td>${esc(c.city || "")}</td>
+        <td><span class="pill ${c.auth_id ? "attivo" : ""}">${c.auth_id ? "Account" : SRC[c.source]}</span></td>
+        <td><button class="btn btn-ghost btn-xs" data-act="copen" data-id="${c.id}">Apri</button></td></tr>`).join("")}</tbody></table></div>`
+      : `<p class="muted small">Nessun cliente per ora.</p>`}`;
   }
   async function userModal(id) {
     const u = id ? ok(await sb.from("profiles").select("*").eq("id", id).maybeSingle()) : { username: "", name: "", phone: "", role: "autista", active: true };
@@ -635,6 +680,7 @@ window.Staff = (() => {
     pedit: el => productModal(S.byId[el.dataset.id]),
     cfilt: el => { (st.filt.clienti = st.filt.clienti || { s: "tutti", q: "" }).s = el.dataset.v; paint(); },
     copen: el => customerModal(el.dataset.id),
+    cnew: () => newCustomerModal(),
     csave: async el => {
       const v = id => ($("#" + id)?.value || "").trim(), c = st.cache.customers.find(x => x.id === el.dataset.id);
       const patch = { name: v("cu_name"), phone: v("cu_phone") || null, city: v("cu_city") || null, address: v("cu_addr") || null, address_notes: v("cu_addn") || null, staff_notes: v("cu_notes") || null, promo_ok: $("#cu_promo").checked };
