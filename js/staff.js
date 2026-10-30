@@ -369,7 +369,8 @@ window.Staff = (() => {
     return `<div class="card pad block"><h3>Negozio e contatti</h3>
         <div class="row">${inp("negozio", "Nome")}${inp("slogan", "Slogan")}</div>
         <div class="row">${inp("telefono", "Telefono")}${inp("whatsapp", "WhatsApp", "text", "Con prefisso, es. 39 333 1234567: mostra il pulsante verde")}${inp("email", "Email", "email")}</div>
-        <div class="row">${inp("ragioneSociale", "Ragione sociale")}${inp("partitaIva", "Partita IVA")}</div></div>
+        <div class="row">${inp("ragioneSociale", "Ragione sociale")}${inp("partitaIva", "Partita IVA")}</div>
+        <div class="row">${inp("sede", "Sede legale")}${inp("emailPrivacy", "Email per la privacy", "email", "Compare in informativa privacy e cookie")}</div></div>
       <div class="card pad block"><h3>Prezzi e consegna</h3>
         <div class="row">${inp("ivaPercent", "IVA %", "number", "Vale per i nuovi ordini")}${inp("ordineMinimo", "Ordine minimo €", "number")}${inp("costoConsegna", "Costo consegna €", "number")}${inp("sogliaConsegnaGratis", "Consegna gratis da €", "number")}</div>
         <div class="row">${inp("scontoAbbonamento", "Sconto abbonamento %", "number")}${inp("oraLimite", "Ora limite per il giorno dopo", "number", "Es. 12 = ordini entro le 12:00")}${inp("anticipoAbbonamenti", "Giorni di anticipo abbonamenti", "number", "Quando creare l'ordine prima della consegna")}${inp("fasciaOraria", "Fascia oraria")}</div></div>

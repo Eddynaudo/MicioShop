@@ -420,7 +420,7 @@ function pageCheckout() {
           <label class="f"><span>CVC</span><input class="in" id="cccvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123" value="${esc(c.card.cvc)}"></label></div></div>` : ""}
         <label class="f" style="margin-top:12px"><span>Note per noi (facoltative)</span><textarea class="in" data-co="notes" placeholder="Es. lasciare al vicino se non ci sono">${esc(c.notes)}</textarea></label>
         ${S.phoneOrder ? "" : `<label class="check" style="margin-bottom:10px"><input type="checkbox" data-co="remember" ${c.remember ? "checked" : ""}><span class="small">Ricorda i miei dati su questo telefono</span></label>
-        <label class="check"><input type="checkbox" data-co="privacy" ${c.privacy ? "checked" : ""}><span class="small">Ho letto le <a href="#/info" target="_blank">informazioni su consegne e privacy</a> e accetto che i miei dati siano usati per consegnare l'ordine</span></label>`}
+        <label class="check"><input type="checkbox" data-co="privacy" ${c.privacy ? "checked" : ""}><span class="small">Ho letto l'<a href="#/privacy" target="_blank">informativa privacy</a> e le <a href="#/info" target="_blank">condizioni di vendita</a></span></label>`}
       </div>
     </form>
     <div>${summaryBox(t, `
@@ -627,25 +627,131 @@ function pageZones() {
     <p class="muted" style="margin-top:12px">Abiti in un comune vicino? Scrivici: stiamo allargando i giri.</p>
   </div>`;
 }
-function pageInfo() {
+/* ----- società, condizioni, privacy, cookie ----- */
+function company() {
   const st = S.settings;
-  return `${pageHead("Informazioni, consegne e privacy")}
-  <div class="wrap" style="max-width:820px;padding-bottom:34px"><div class="card pad">
-    <h3>Chi siamo</h3><p>${esc(st.ragioneSociale || "MicioShop")}${st.partitaIva ? ` · P.IVA ${esc(st.partitaIva)}` : ""}. Vendiamo cibo e prodotti per gatti e cani con consegna a domicilio nei comuni indicati.</p>
-    <h3>Prezzi e pagamenti</h3><p>Tutti i prezzi sono in euro, IVA inclusa. Il totale mostrato alla conferma è quello che paghi. Puoi pagare alla consegna (contanti o POS) o con la carta.</p>
-    <h3>Consegne</h3><p>Consegniamo nel giorno fisso del tuo comune, nella fascia ${esc(st.fasciaOraria || "indicata")}. Puoi annullare un ordine fino al giorno prima della consegna da «I miei ordini». Per un problema con la consegna hai 7 giorni per segnalarlo.</p>
-    <h3>Abbonamenti</h3><p>Nessun vincolo: puoi saltare una consegna, cambiare prodotti, mettere in pausa o annullare quando vuoi.</p>
-    <h3>I tuoi dati</h3><p>Usiamo nome, telefono, indirizzo ed eventuale email solo per preparare e consegnare i tuoi ordini e per avvisarti della consegna. Non li cediamo a nessuno. Gli ordini restano registrati per gli obblighi fiscali. Per vedere, correggere o cancellare i tuoi dati scrivi a ${esc(st.email || "")}.</p>
-    <p class="small muted">Le condizioni generali di vendita complete e l'informativa privacy sono in preparazione e saranno pubblicate qui.</p>
+  return { name: st.ragioneSociale || "Myvikon S.r.l.", piva: st.partitaIva || "", sede: st.sede || "", mail: st.emailPrivacy || st.email || "" };
+}
+const PRIVACY_DATE = "30 ottobre 2026";
+function pageInfo() {
+  const st = S.settings, c = company();
+  return `${pageHead("Condizioni di vendita e consegna")}
+  <div class="wrap" style="max-width:820px;padding-bottom:34px"><div class="card pad doc">
+    <h2>Chi vende</h2><p>MicioShop è un servizio di <b>${esc(c.name)}</b>${c.sede ? `, con sede in ${esc(c.sede)}` : ""}${c.piva ? `, P.IVA ${esc(c.piva)}` : ""}. Email: <a href="mailto:${esc(c.mail)}">${esc(c.mail)}</a>.</p>
+    <h2>Prezzi e pagamenti</h2><p>Tutti i prezzi sono in euro, IVA inclusa. Il totale mostrato alla conferma è quello che paghi. Puoi pagare alla consegna (contanti o POS) o con la carta.</p>
+    <h2>Consegne</h2><p>Consegniamo nel giorno fisso del tuo comune, nella fascia ${esc(st.fasciaOraria || "indicata")}. Puoi annullare un ordine fino al giorno prima della consegna da «I miei ordini». Per un problema con la consegna hai 7 giorni per segnalarlo.</p>
+    <h2>Abbonamenti</h2><p>Nessun vincolo: puoi saltare una consegna, cambiare prodotti, mettere in pausa o annullare quando vuoi.</p>
+    <h2>I tuoi dati</h2><p>Leggi l'<a href="#/privacy">informativa privacy</a> e la <a href="#/cookie">cookie policy</a>.</p>
   </div></div>`;
 }
+function pagePrivacy() {
+  const c = company(), mail = `<a href="mailto:${esc(c.mail)}">${esc(c.mail)}</a>`;
+  return `${pageHead("Informativa privacy", `Ai sensi degli articoli 13 e 14 del Regolamento (UE) 2016/679 (GDPR). Ultimo aggiornamento: ${PRIVACY_DATE}.`)}
+  <div class="wrap" style="max-width:820px;padding-bottom:34px"><div class="card pad doc">
+    <h2>1. Titolare del trattamento</h2>
+    <p><b>${esc(c.name)}</b>${c.sede ? `<br>Sede: ${esc(c.sede)}` : ""}${c.piva ? `<br>P.IVA ${esc(c.piva)}` : ""}<br>Email: ${mail}</p>
+    <h2>2. Quali dati trattiamo</h2>
+    <ul>
+      <li><b>Dati per la consegna:</b> nome e cognome, cellulare, comune, indirizzo, scala, piano e citofono, email (facoltativa).</li>
+      <li><b>Dati dell'ordine e dell'abbonamento:</b> prodotti, importi, data di consegna, frequenza, note, eventuali segnalazioni.</li>
+      <li><b>Nomi dei tuoi animali</b>, se scegli di indicarli.</li>
+      <li><b>Pagamento:</b> per i pagamenti con carta conserviamo solo il circuito e le ultime 4 cifre. Il numero completo della carta non viene salvato da noi.</li>
+      <li><b>Dati tecnici:</b> indirizzo IP e informazioni del browser nei registri tecnici dei fornitori che ospitano il sito e il database.</li>
+      <li><b>Comunicazioni</b> che ci invii per telefono, WhatsApp o email.</li>
+    </ul>
+    <h2>3. Perché li trattiamo e su quale base</h2>
+    <ul>
+      <li>Preparare, consegnare e gestire ordini e abbonamenti, avvisarti della consegna e darti assistenza: <b>esecuzione del contratto</b> (art. 6.1.b GDPR).</li>
+      <li>Adempiere agli obblighi fiscali e contabili: <b>obbligo di legge</b> (art. 6.1.c).</li>
+      <li>Proteggere il sito, prevenire abusi e frodi, gestire eventuali contestazioni: <b>legittimo interesse</b> (art. 6.1.f).</li>
+      <li>Riconoscere, in forma aggregata, quale partner (veterinario, toelettatore) ti ha dato un codice sconto: <b>legittimo interesse</b>.</li>
+    </ul>
+    <p>Non usiamo i tuoi dati per pubblicità, profilazione o decisioni automatizzate. Se in futuro vorremo inviarti offerte, ti chiederemo prima un consenso specifico.</p>
+    <h2>4. Obbligo di fornire i dati</h2>
+    <p>Nome, cellulare e indirizzo sono necessari per consegnare l'ordine: senza non possiamo accettarlo. Email, nomi degli animali e note sono facoltativi.</p>
+    <h2>5. Chi può vedere i dati</h2>
+    <ul>
+      <li>Il personale autorizzato di ${esc(c.name)} e gli autisti, ciascuno solo per le consegne a lui assegnate.</li>
+      <li>I fornitori che ci aiutano a erogare il servizio, nominati responsabili del trattamento (art. 28): Supabase (database e accesso dello staff), GitHub (pubblicazione del sito), il nostro consulente fiscale e, quando attivo, il gestore dei pagamenti con carta.</li>
+      <li>Autorità pubbliche, solo se previsto dalla legge.</li>
+    </ul>
+    <p>I dati non vengono venduti né diffusi.</p>
+    <h2>6. Trasferimenti fuori dall'Unione europea</h2>
+    <p>Il database è ospitato da Supabase su server nel Regno Unito; il sito è pubblicato tramite GitHub (Stati Uniti). Questi trasferimenti avvengono solo con le garanzie previste dagli articoli 44 e seguenti del GDPR: decisioni di adeguatezza della Commissione europea (compreso il Data Privacy Framework UE-USA) o clausole contrattuali tipo.</p>
+    <h2>7. Per quanto tempo</h2>
+    <ul>
+      <li>Ordini e documenti contabili: 10 anni, come previsto dall'art. 2220 del Codice civile.</li>
+      <li>Abbonamenti: per tutta la durata e poi come gli ordini a cui si riferiscono.</li>
+      <li>Segnalazioni e comunicazioni: per il tempo necessario a gestirle e fino a 2 anni dopo.</li>
+      <li>Dati salvati sul tuo telefono (carrello, «ricorda i miei dati»): finché non li cancelli. Vedi la <a href="#/cookie">cookie policy</a>.</li>
+    </ul>
+    <h2>8. I tuoi diritti</h2>
+    <p>Puoi chiedere in ogni momento di accedere ai tuoi dati, correggerli, cancellarli, limitarne l'uso, riceverli in un formato leggibile (portabilità) e opporti al trattamento basato sul legittimo interesse (articoli 15-21 GDPR). Scrivi a ${mail}: rispondiamo entro 30 giorni. Alcuni dati degli ordini devono restare conservati per obbligo fiscale anche se chiedi la cancellazione.</p>
+    <p>Hai anche il diritto di presentare reclamo al <b>Garante per la protezione dei dati personali</b> (<a href="https://www.garanteprivacy.it" target="_blank" rel="noopener">www.garanteprivacy.it</a>).</p>
+    <h2>9. Minori</h2>
+    <p>Il servizio è rivolto a persone maggiorenni.</p>
+    <h2>10. Modifiche</h2>
+    <p>Potremo aggiornare questa informativa: la data in alto indica l'ultima versione.</p>
+  </div></div>`;
+}
+const STORAGE_ITEMS = [
+  ["ms_cart", "Prodotti nel carrello", "Finché svuoti il carrello"],
+  ["ms_sub", "Scelta «abbonamento» e frequenza nel carrello", "Finché la cambi"],
+  ["ms_me", "Dati di consegna, solo se spunti «Ricorda i miei dati»", "Finché li cancelli"],
+  ["ms_orders, ms_subs", "Codici per mostrarti «I miei ordini» su questo telefono", "Finché li cancelli"],
+  ["ms_cookie", "Ricorda che hai letto l'avviso sui cookie", "12 mesi"],
+  ["ms_last, ms_phone", "Riepilogo dell'ultimo ordine (memoria della scheda)", "Fino alla chiusura della scheda"],
+  ["sb-…-auth-token", "Sessione di accesso, solo per lo staff nell'area riservata", "Fino alla chiusura della scheda"],
+  ["Cache dell'app", "Copia di pagine e immagini per aprire il sito più in fretta", "Fino al prossimo aggiornamento"]
+];
+function pageCookie() {
+  const c = company();
+  return `${pageHead("Cookie policy", `Ultimo aggiornamento: ${PRIVACY_DATE}.`)}
+  <div class="wrap" style="max-width:820px;padding-bottom:34px"><div class="card pad doc">
+    <h2>In breve</h2>
+    <p>MicioShop usa <b>solo strumenti tecnici</b>, necessari a far funzionare il negozio: il carrello, «I miei ordini», i dati che ci chiedi di ricordare e l'accesso dello staff. <b>Non</b> usiamo cookie di profilazione, di statistica o di pubblicità, e il sito non carica servizi di terze parti (anche i caratteri sono ospitati da noi).</p>
+    <p>Per questi strumenti tecnici la legge non richiede il consenso (art. 122 del Codice privacy e Linee guida del Garante del 10 giugno 2021): ti mostriamo comunque un avviso al primo accesso.</p>
+    <h2>Cosa salviamo sul tuo dispositivo</h2>
+    <div class="tablewrap"><table class="t"><thead><tr><th>Nome</th><th>A cosa serve</th><th>Durata</th></tr></thead>
+      <tbody>${STORAGE_ITEMS.map(r => `<tr><td><code>${esc(r[0])}</code></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join("")}</tbody></table></div>
+    <p class="small muted">Sono salvati nella memoria del browser (localStorage e sessionStorage), non inviati ad altri siti.</p>
+    <h2>Link esterni</h2>
+    <p>Il pulsante WhatsApp apre il sito o l'app di WhatsApp solo quando lo tocchi: da quel momento vale l'informativa di WhatsApp.</p>
+    <h2>Come cancellarli</h2>
+    <p>Puoi cancellarli dalle impostazioni del browser, oppure qui sotto. Attenzione: perderai il carrello e l'elenco dei tuoi ordini su questo telefono (gli ordini restano validi).</p>
+    <p><button class="btn btn-bad btn-sm" data-act="wipe">Cancella i dati salvati su questo dispositivo</button></p>
+    <h2>Titolare</h2>
+    <p>${esc(c.name)}${c.sede ? `, ${esc(c.sede)}` : ""}${c.piva ? `, P.IVA ${esc(c.piva)}` : ""}. Per domande: <a href="mailto:${esc(c.mail)}">${esc(c.mail)}</a>. Leggi anche l'<a href="#/privacy">informativa privacy</a>.</p>
+  </div></div>`;
+}
+function cookieSeen() { const v = LS.get("ms_cookie", null); return v && Date.now() - v.at < 365 * 864e5; }
+function showCookieBar() {
+  if (cookieSeen() || $("#cookiebar")) return;
+  const d = document.createElement("div"); d.id = "cookiebar"; d.className = "cookiebar"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Privacy e cookie");
+  d.innerHTML = `<h3>🍪 Privacy e cookie</h3><p>Usiamo solo strumenti tecnici per far funzionare il negozio (carrello, i tuoi ordini). Niente pubblicità, niente profilazione, niente servizi di terze parti.</p>
+    <div class="row"><button class="btn btn-pri btn-sm" data-act="cookieok">Ho capito</button><button class="btn btn-ghost btn-sm" data-act="gdpr">Dettagli</button></div>`;
+  document.body.appendChild(d);
+}
+function gdprPanel() {
+  const c = company();
+  modal(`${mh("🍪 Privacy e cookie", esc(c.name))}
+    <p class="small muted">Questo sito usa solo strumenti tecnici. Ecco cosa è attivo:</p>
+    <div class="cats">
+      <div><span><b>Necessari</b><small>Carrello, i miei ordini, dati ricordati, accesso staff</small></span><span class="pill attivo">Sempre attivi</span></div>
+      <div><span><b>Statistiche</b><small>Conteggio delle visite</small></span><span class="pill">Non usati</span></div>
+      <div><span><b>Marketing e profilazione</b><small>Pubblicità, tracciamento</small></span><span class="pill">Non usati</span></div>
+    </div>
+    <div class="row" style="gap:8px"><a class="btn btn-ghost btn-sm" href="#/privacy" data-act="close-nav">Informativa privacy</a><a class="btn btn-ghost btn-sm" href="#/cookie" data-act="close-nav">Cookie policy</a><button class="btn btn-pri btn-sm" data-act="cookieok">Ho capito</button></div>
+    <p class="tiny muted" style="margin-top:12px">Titolare: ${esc(c.name)}${c.piva ? ` · P.IVA ${esc(c.piva)}` : ""} · <a href="mailto:${esc(c.mail)}">${esc(c.mail)}</a></p>`, { noFocus: true });
+}
 function footer() {
-  const st = S.settings, wa = digits(st.whatsapp);
+  const st = S.settings, wa = digits(st.whatsapp), c = company();
   return `<div class="wrap">
     <div><a class="brand" href="#/"><img src="img/logo.webp" alt="" width="64" height="64"><b>Micio<span>Shop</span></b></a><p class="muted" style="margin-top:10px;max-width:30em">${esc(st.slogan || "")} Recco, Santa Margherita, Rapallo, Chiavari, Lavagna e Sestri Levante.</p></div>
     <div><b>Negozio</b><a href="#/gatto">Per il gatto</a><a href="#/cane">Per il cane</a><a href="#/abbonamento">Abbonamento</a><a href="#/consegne">Dove consegniamo</a><a href="#/miei">I miei ordini</a></div>
-    <div><b>Contatti</b>${st.telefono ? `<a href="tel:${esc(digits(st.telefono))}">📞 ${esc(st.telefono)}</a>` : ""}${wa ? `<a href="https://wa.me/${wa}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}${st.email ? `<a href="mailto:${esc(st.email)}">✉️ ${esc(st.email)}</a>` : ""}<a href="#/info">Informazioni e privacy</a><a href="#/staff">Area staff</a></div>
-    <div class="legal">© ${new Date().getFullYear()} ${esc(st.ragioneSociale || "MicioShop")}${st.partitaIva ? ` · P.IVA ${esc(st.partitaIva)}` : ""} · Prezzi IVA inclusa · www.micioshop.com</div>
+    <div><b>Contatti</b>${st.telefono ? `<a href="tel:${esc(digits(st.telefono))}">📞 ${esc(st.telefono)}</a>` : ""}${wa ? `<a href="https://wa.me/${wa}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}${st.email ? `<a href="mailto:${esc(st.email)}">✉️ ${esc(st.email)}</a>` : ""}<a href="#/info">Condizioni di vendita</a><a href="#/privacy">Privacy</a><a href="#/cookie">Cookie</a><a href="#/staff">Area staff</a></div>
+    <div class="legal">© ${new Date().getFullYear()} ${esc(c.name)}${c.piva ? ` · P.IVA ${esc(c.piva)}` : ""}${c.sede ? ` · ${esc(c.sede)}` : ""}${c.mail ? ` · <a href="mailto:${esc(c.mail)}">${esc(c.mail)}</a>` : ""} · Prezzi IVA inclusa<br>
+      <a href="#/privacy">Privacy policy</a> · <a href="#/cookie">Cookie policy</a> · <button class="lnk" data-act="gdpr">Preferenze privacy e cookie</button></div>
   </div>`;
 }
 
@@ -661,12 +767,12 @@ async function render() {
   if (r.page === "miei" && isNew) MINE.loaded = false;
   if (r.page === "cassa") initCheckout();
   const pages = { home: pageHome, gatto: () => pageShop("gatto"), cane: () => pageShop("cane"), p: () => pageProduct(r.arg), carrello: pageCart, cassa: pageCheckout,
-    grazie: () => pageThanks(r.arg), miei: pageMine, abbonamento: pageSubscription, consegne: pageZones, info: pageInfo };
+    grazie: () => pageThanks(r.arg), miei: pageMine, abbonamento: pageSubscription, consegne: pageZones, info: pageInfo, privacy: pagePrivacy, cookie: pageCookie };
   app.innerHTML = (pages[r.page] || pageHome)();
   if (isNew) { scrollTo(0, 0); document.title = titleFor(r); }
 }
 function titleFor(r) {
-  const t = { gatto: "Per il gatto", cane: "Per il cane", carrello: "Carrello", cassa: "Consegna e pagamento", miei: "I miei ordini", abbonamento: "Abbonamento", consegne: "Dove consegniamo", info: "Informazioni", grazie: "Ordine ricevuto" }[r.page];
+  const t = { gatto: "Per il gatto", cane: "Per il cane", carrello: "Carrello", cassa: "Consegna e pagamento", miei: "I miei ordini", abbonamento: "Abbonamento", consegne: "Dove consegniamo", info: "Condizioni di vendita", privacy: "Informativa privacy", cookie: "Cookie policy", grazie: "Ordine ricevuto" }[r.page];
   if (r.page === "p" && S.byId[r.arg]) return S.byId[r.arg].name + " · MicioShop";
   return t ? t + " · MicioShop" : "MicioShop · La pappa del tuo micio, portata fino in casa";
 }
@@ -674,6 +780,17 @@ function titleFor(r) {
 /* ===== azioni ===== */
 const ACT = {
   close: closeModal,
+  "close-nav": () => closeModal(),
+  gdpr: () => gdprPanel(),
+  cookieok: () => { LS.set("ms_cookie", { at: Date.now(), v: 1 }); const b = $("#cookiebar"); if (b) b.remove(); closeModal(); },
+  wipe: () => {
+    if (!confirm("Cancellare carrello, dati ricordati ed elenco dei tuoi ordini da questo telefono?")) return;
+    ["ms_cart", "ms_sub", "ms_me", "ms_orders", "ms_subs", "ms_cookie"].forEach(k => { try { localStorage.removeItem(k); } catch { /* niente */ } });
+    ["ms_last", "ms_phone"].forEach(k => sessionStorage.removeItem(k));
+    if (window.caches) caches.keys().then(ks => ks.forEach(k => caches.delete(k)));
+    S.cart = []; S.me = null; S.sub = { on: false, weeks: 4 }; S.coupon = null; MINE = { orders: [], subs: [], loaded: false }; updateCartBadge();
+    toast("Dati cancellati da questo dispositivo"); showCookieBar();
+  },
   add: el => { setQty(el.dataset.id, qtyOf(el.dataset.id) + 1); refreshBuy(); toast("Aggiunto al carrello 🐾"); },
   qty: el => { setQty(el.dataset.id, qtyOf(el.dataset.id) + Number(el.dataset.d)); if (["carrello", "cassa"].includes(route().page)) render(); else refreshBuy(); },
   cat: el => { const f = S.filt[route().page]; f.cat = el.dataset.v; f.tag = ""; render(); },
@@ -753,4 +870,7 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.installEvt 
   const wa = digits(S.settings.whatsapp); if (wa) { const a = $("#wa"); a.href = `https://wa.me/${wa}`; a.hidden = false; }
   addEventListener("hashchange", render);
   render();
+  const g = document.createElement("button"); g.className = "gdprbtn"; g.dataset.act = "gdpr"; g.title = "Privacy e cookie"; g.setAttribute("aria-label", "Privacy e cookie"); g.textContent = "🍪";
+  document.body.appendChild(g);
+  showCookieBar();
 })();

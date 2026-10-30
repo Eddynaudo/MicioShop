@@ -1,8 +1,8 @@
 /* MicioShop · service worker: l'app si apre subito anche con rete lenta.
    Pagina e codice: prima la rete, poi la copia salvata. Immagini: prima la copia salvata.
    Le chiamate al database (Supabase) non passano mai di qui. */
-const V = "micioshop-v1";
-const SHELL = ["./", "index.html", "css/app.css?v=1", "js/app.js?v=1", "js/staff.js?v=1", "vendor/supabase.js", "img/logo.webp", "img/hero-900.webp", "img/icon-192.png", "manifest.webmanifest"];
+const V = "micioshop-v2";
+const SHELL = ["./", "index.html", "css/app.css?v=2", "js/app.js?v=2", "js/staff.js?v=2", "fonts/fredoka-latin-600-normal.woff2", "fonts/nunito-latin-400-normal.woff2", "vendor/supabase.js", "img/logo.webp", "img/hero-900.webp", "img/icon-192.png", "manifest.webmanifest"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
@@ -11,7 +11,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin) return;
-  const isImg = /\.(png|jpe?g|webp|svg|ico)$/.test(url.pathname);
+  const isImg = /\.(png|jpe?g|webp|svg|ico|woff2)$/.test(url.pathname);
   if (isImg) {
     e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => { const copy = res.clone(); caches.open(V).then(c => c.put(req, copy)); return res; })));
     return;

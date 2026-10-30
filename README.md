@@ -2,7 +2,8 @@
 
 Negozio online di cibo, lettiera e snack per **gatti** (con una piccola sezione **cane**), con **consegna in casa fatta da noi col furgone** in sei comuni del Tigullio: Recco, Santa Margherita Ligure, Rapallo, Chiavari, Lavagna e Sestri Levante. Abbonamento che si rinnova da solo, giri fissi per comune, area staff per titolare e autisti.
 
-- **Sito:** https://www.micioshop.com (dominio su Register.it, pubblicato su Render)
+- **Sito:** https://www.micioshop.com (dominio su Register.it, pubblicato con GitHub Pages)
+- **Gestore:** Myvikon S.r.l. · P.IVA 02530810999 · Via XX Settembre 3/5, 16121 Genova · infomyvikon@gmail.com
 - **Database:** Supabase, progetto **MicioShop** (ref `bttchebcnkbohqhiqyyf`)
 - **Codice:** questo repository, sito statico senza passaggio di build
 
@@ -57,14 +58,17 @@ Pulsante **Ordine telefonico**: lo staff inserisce un ordine per chi chiama (anz
 
 Gli account staff hanno un'email tecnica `<utente>@micioshop.app` su Supabase Auth. Le password iniziali non sono in questo repository: cambiale al primo accesso da **Sicurezza** e attiva Google Authenticator.
 
-## Pubblicare su Render e collegare www.micioshop.com
+## Pubblicare con GitHub Pages e collegare www.micioshop.com
 
-1. Render → **New → Blueprint** → repository `MicioShop` (legge `render.yaml`). Oppure **Static Site**: build command vuoto, publish directory `.`
-2. Render → servizio `micioshop` → **Settings → Custom Domains**: aggiungi `www.micioshop.com` e `micioshop.com`.
-3. Register.it → gestione DNS di micioshop.com:
-   - record **CNAME** `www` → `micioshop.onrender.com` (il nome esatto lo mostra Render)
-   - record **A** `@` → `216.24.57.1`
-4. Attendi la verifica su Render: il certificato HTTPS arriva da solo. Ogni push su `main` aggiorna il sito.
+1. GitHub → repository **MicioShop** → **Settings → Pages** → Source: *Deploy from a branch*, ramo `main`, cartella `/ (root)` → Save.
+   (Con un account GitHub gratuito Pages funziona solo se il repository è pubblico; con GitHub Pro anche da privato.)
+2. Sempre in **Settings → Pages**, Custom domain: `www.micioshop.com` (è già scritto nel file `CNAME`).
+3. Register.it → DNS di micioshop.com:
+   - record **CNAME** `www` → `eddynaudo.github.io`
+   - quattro record **A** `@` → `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`
+4. Quando GitHub ha verificato il dominio, spunta **Enforce HTTPS**. Ogni push su `main` aggiorna il sito in un paio di minuti.
+
+Il file `.nojekyll` dice a GitHub di pubblicare i file così come sono.
 
 ## Struttura
 
@@ -77,7 +81,8 @@ vendor/supabase.js         libreria Supabase (v2.45)
 img/                       logo, icone dell'app, immagine principale
 manifest.webmanifest, sw.js  app installabile (PWA)
 supabase/migrations/       schema, regole, funzioni, dati iniziali
-render.yaml                pubblicazione su Render
+fonts/                     caratteri Fredoka e Nunito (SIL OFL 1.1), ospitati sul sito
+CNAME, .nojekyll           pubblicazione con GitHub Pages su www.micioshop.com
 ```
 
 ## Prima di andare in produzione
@@ -85,6 +90,6 @@ render.yaml                pubblicazione su Render
 - **Catalogo:** i prodotti «Selezione Classica/Natura/Veterinaria» sono segnaposto con prezzi indicativi. Sostituiscili con i listini del grossista (Magazzino → Modifica, con foto).
 - **Contatti:** inserisci telefono, WhatsApp, ragione sociale e partita IVA in Impostazioni.
 - **Pagamenti con carta:** sono in modalità di prova. Per incassare davvero serve Stripe (anche per gli addebiti automatici degli abbonamenti), e deve essere il webhook di Stripe a segnare l'ordine come pagato.
-- **Condizioni di vendita e privacy:** la pagina Informazioni ha un testo base; servono le condizioni complete e l'informativa privacy.
+- **Privacy e cookie:** informativa privacy (GDPR), cookie policy e pulsante 🍪 sono pubblicati con i dati di Myvikon S.r.l. Il sito usa solo strumenti tecnici, nessun servizio di terze parti. Falli rileggere da un consulente prima del lancio, insieme alle condizioni di vendita.
 - **Adempimenti:** registrazione come operatore del settore mangimi presso l'ASL, codice ATECO per commercio online di alimenti per animali.
 - **Supabase Auth:** attivare la protezione contro le password compromesse (Authentication → Policies).

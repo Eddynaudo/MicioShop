@@ -17,11 +17,10 @@
 <meta property="og:description" content="Consegna in casa nel Tigullio, con giri fissi e abbonamento che si rinnova da solo.">
 <meta property="og:image" content="https://www.micioshop.com/img/og.jpg">
 <meta property="og:url" content="https://www.micioshop.com/">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap">
+<link rel="preload" as="font" type="font/woff2" href="fonts/fredoka-latin-600-normal.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="fonts/nunito-latin-400-normal.woff2" crossorigin>
 <link rel="preload" as="image" href="img/hero-900.webp" imagesrcset="img/hero-900.webp 900w, img/hero-1600.webp 1600w" imagesizes="(max-width:900px) 100vw, 560px">
-<link rel="stylesheet" href="css/app.css?v=1">
+<link rel="stylesheet" href="css/app.css?v=2">
 </head>
 <body>
 <div id="phonebar"></div>
@@ -63,8 +62,8 @@
 </a>
 
 <script src="vendor/supabase.js"></script>
-<script src="js/app.js?v=1"></script>
-<script src="js/staff.js?v=1"></script>
+<script src="js/app.js?v=2"></script>
+<script src="js/staff.js?v=2"></script>
 <script>
   if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
