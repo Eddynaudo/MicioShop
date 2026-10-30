@@ -345,7 +345,9 @@ body[data-page=staff] .gdprbtn{display:none}
 .doc h2{font-size:1.2rem;margin-top:22px}
 .doc h2:first-child{margin-top:0}
 .doc p,.doc li{color:#34303b}
-.doc ul{padding-left:20px}
+.doc ul,.doc ol{padding-left:20px}
+.doc ol.lett>li{margin-bottom:6px}
+.doc ol.lett>li::marker{font-weight:800}
 .doc table{margin:8px 0 14px}
 
 /* ===== account e avvio ===== */

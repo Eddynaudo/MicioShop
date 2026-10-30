@@ -636,6 +636,11 @@ function company() {
   return { name: st.ragioneSociale || "Myvikon S.r.l.", piva: st.partitaIva || "", sede: st.sede || "", mail: st.emailPrivacy || st.email || "" };
 }
 const PRIVACY_DATE = "30 ottobre 2026";
+/* Consensi facoltativi: testi uguali in iscrizione, lista d'attesa e profilo (informativa, punti d ed e) */
+const CONSENT_D = `Dichiaro di essere maggiorenne e di acconsentire al trattamento dei miei dati personali per ricevere materiale pubblicitario/promozionale via posta ordinaria, email, sms, attraverso il mio account www.micioshop.com o tramite applicazione mobile come da punto d.) dell'<a href="#/privacy" target="_blank">Informativa</a> <span class="muted">(facoltativo)</span>`;
+const CONSENT_E = `Dichiaro di essere maggiorenne e di acconsentire al trattamento dei miei dati personali per l'invio di offerte promozionali personalizzate in base alle mie abitudini di acquisto come da punto e.) dell'<a href="#/privacy" target="_blank">Informativa</a> <span class="muted">(facoltativo)</span>`;
+const consentBoxes = (pre, c = {}, last = 16) => `<label class="check" style="margin-bottom:10px"><input type="checkbox" id="${pre}_promo" ${c.promo_ok ? "checked" : ""}><span class="small">${CONSENT_D}</span></label>
+  <label class="check" style="margin-bottom:${last}px"><input type="checkbox" id="${pre}_profiling" ${c.profiling_ok ? "checked" : ""}><span class="small">${CONSENT_E}</span></label>`;
 function pageInfo() {
   const st = S.settings, c = company();
   return `${pageHead("Condizioni di vendita e consegna")}
@@ -665,18 +670,14 @@ function pagePrivacy() {
       <li><b>Lista d'attesa</b>, se lasci un recapito prima dell'apertura: nome, cellulare o email, comune.</li>
     </ul>
     <h2>3. Perché li trattiamo e su quale base</h2>
-    <ul>
-      <li>Preparare, consegnare e gestire ordini e abbonamenti, avvisarti della consegna e darti assistenza: <b>esecuzione del contratto</b> (art. 6.1.b GDPR).</li>
-      <li>Adempiere agli obblighi fiscali e contabili: <b>obbligo di legge</b> (art. 6.1.c).</li>
-      <li>Proteggere il sito, prevenire abusi e frodi, gestire eventuali contestazioni: <b>legittimo interesse</b> (art. 6.1.f).</li>
-      <li>Riconoscere, in forma aggregata, quale partner (veterinario, toelettatore) ti ha dato un codice sconto: <b>legittimo interesse</b>.</li>
-    </ul>
-    <ul>
-      <li>Avvisarti dell'apertura del negozio e darti lo sconto di benvenuto, se lasci il recapito nella lista d'attesa: <b>richiesta dell'interessato</b> (art. 6.1.b).</li>
-      <li>Gestire il tuo account cliente: <b>esecuzione del contratto</b> (art. 6.1.b).</li>
-      <li>Mandarti promozioni e sconti, <b>solo se hai spuntato la casella</b>: <b>consenso</b> (art. 6.1.a). Puoi revocarlo in ogni momento dal tuo account o scrivendoci, senza conseguenze sugli ordini.</li>
-    </ul>
-    <p>Non facciamo profilazione né decisioni automatizzate.</p>
+    <ol class="lett" type="a">
+      <li><b>Ordini, abbonamenti e account:</b> preparare, consegnare e gestire ordini e abbonamenti, avvisarti della consegna, gestire il tuo account cliente e darti assistenza; avvisarti dell'apertura e darti lo sconto di benvenuto se lasci il recapito nella lista d'attesa. Base: <b>esecuzione del contratto o di tue richieste</b> (art. 6.1.b GDPR).</li>
+      <li><b>Obblighi di legge:</b> adempimenti fiscali e contabili. Base: <b>obbligo di legge</b> (art. 6.1.c).</li>
+      <li><b>Sicurezza e statistiche interne:</b> proteggere il sito, prevenire abusi e frodi, gestire eventuali contestazioni, riconoscere in forma aggregata quale partner (veterinario, toelettatore) ti ha dato un codice sconto. Base: <b>legittimo interesse</b> (art. 6.1.f).</li>
+      <li><b>Marketing:</b> inviarti materiale pubblicitario e promozionale (offerte, sconti, novità) via posta ordinaria, email, sms, attraverso il tuo account su www.micioshop.com o tramite applicazione mobile. Base: <b>consenso</b> (art. 6.1.a), facoltativo.</li>
+      <li><b>Offerte personalizzate (profilazione):</b> analizzare le tue abitudini di acquisto (prodotti, quantità, frequenza, comune) per inviarti offerte promozionali su misura, per esempio quando sta per finire la pappa che compri di solito. Base: <b>consenso</b> (art. 6.1.a), facoltativo e distinto da quello del punto d).</li>
+    </ol>
+    <p>I consensi dei punti d) ed e) sono facoltativi: se non li dai puoi comunque iscriverti e ordinare. Puoi revocarli in ogni momento da «Il mio account» o scrivendoci, senza conseguenze sugli ordini; la revoca non tocca quanto fatto prima. Non prendiamo decisioni basate unicamente su trattamenti automatizzati che producano effetti giuridici su di te (art. 22).</p>
     <h2>4. Obbligo di fornire i dati</h2>
     <p>Nome, cellulare e indirizzo sono necessari per consegnare l'ordine: senza non possiamo accettarlo. Email, nomi degli animali e note sono facoltativi.</p>
     <h2>5. Chi può vedere i dati</h2>
@@ -693,15 +694,16 @@ function pagePrivacy() {
       <li>Ordini e documenti contabili: 10 anni, come previsto dall'art. 2220 del Codice civile.</li>
       <li>Abbonamenti: per tutta la durata e poi come gli ordini a cui si riferiscono.</li>
       <li>Segnalazioni e comunicazioni: per il tempo necessario a gestirle e fino a 2 anni dopo.</li>
-      <li>Account cliente: finché non chiedi di cancellarlo. Consenso alle promozioni: finché non lo revochi.</li>
+      <li>Account cliente: finché non chiedi di cancellarlo.</li>
+      <li>Marketing (punto d): finché non revochi il consenso e comunque non oltre 24 mesi dall'ultimo contatto o acquisto. Offerte personalizzate (punto e): finché non revochi il consenso, usando le abitudini di acquisto degli ultimi 12 mesi.</li>
       <li>Lista d'attesa: fino all'apertura del negozio e comunque non oltre 24 mesi, se non diventi cliente.</li>
       <li>Dati salvati sul tuo telefono (carrello, «ricorda i miei dati»): finché non li cancelli. Vedi la <a href="#/cookie">cookie policy</a>.</li>
     </ul>
     <h2>8. I tuoi diritti</h2>
-    <p>Puoi chiedere in ogni momento di accedere ai tuoi dati, correggerli, cancellarli, limitarne l'uso, riceverli in un formato leggibile (portabilità) e opporti al trattamento basato sul legittimo interesse (articoli 15-21 GDPR). Scrivi a ${mail}: rispondiamo entro 30 giorni. Alcuni dati degli ordini devono restare conservati per obbligo fiscale anche se chiedi la cancellazione.</p>
+    <p>Puoi chiedere in ogni momento di accedere ai tuoi dati, correggerli, cancellarli, limitarne l'uso, riceverli in un formato leggibile (portabilità) e opporti al trattamento basato sul legittimo interesse e al marketing (articoli 15-21 GDPR). Scrivi a ${mail}: rispondiamo entro 30 giorni. Alcuni dati degli ordini devono restare conservati per obbligo fiscale anche se chiedi la cancellazione.</p>
     <p>Hai anche il diritto di presentare reclamo al <b>Garante per la protezione dei dati personali</b> (<a href="https://www.garanteprivacy.it" target="_blank" rel="noopener">www.garanteprivacy.it</a>).</p>
     <h2>9. Minori</h2>
-    <p>Il servizio è rivolto a persone maggiorenni.</p>
+    <p>Il servizio è rivolto a persone maggiorenni. Per iscriverti e per dare i consensi dei punti d) ed e) dichiari di avere almeno 18 anni.</p>
     <h2>10. Modifiche</h2>
     <p>Potremo aggiornare questa informativa: la data in alto indica l'ultima versione.</p>
   </div></div>`;
@@ -741,7 +743,7 @@ function cookieSeen() { const v = LS.get("ms_cookie", null); return v && Date.no
 function showCookieBar() {
   if (cookieSeen() || $("#cookiebar")) return;
   const d = document.createElement("div"); d.id = "cookiebar"; d.className = "cookiebar"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Privacy e cookie");
-  d.innerHTML = `<h3>🍪 Privacy e cookie</h3><p>Usiamo solo strumenti tecnici per far funzionare il negozio (carrello, i tuoi ordini). Niente pubblicità, niente profilazione, niente servizi di terze parti.</p>
+  d.innerHTML = `<h3>🍪 Privacy e cookie</h3><p>Usiamo solo strumenti tecnici per far funzionare il negozio (carrello, i tuoi ordini). Nessun cookie pubblicitario o di profilazione, nessun servizio di terze parti.</p>
     <div class="row"><button class="btn btn-pri btn-sm" data-act="cookieok">Ho capito</button><button class="btn btn-ghost btn-sm" data-act="gdpr">Dettagli</button></div>`;
   document.body.appendChild(d);
 }
@@ -783,8 +785,8 @@ function pageLaunch() {
     <div class="row"><label class="f"><span>Cellulare</span><input class="in" id="wl_phone" type="tel" inputmode="tel" autocomplete="tel" value="${esc(c.phone || me.phone || "")}"></label>
       <label class="f"><span>Email</span><input class="in" id="wl_email" type="email" autocomplete="email" value="${esc(c.email || me.email || "")}"></label></div>
     <p class="tiny muted" style="margin:-4px 0 12px">Basta uno dei due: cellulare o email.</p>
-    <label class="check" style="margin-bottom:10px"><input type="checkbox" id="wl_promo" checked><span class="small">Voglio sapere per primo di promozioni e sconti (puoi cambiare idea quando vuoi)</span></label>
-    <label class="check" style="margin-bottom:16px"><input type="checkbox" id="wl_privacy"><span class="small">Ho letto l'<a href="#/privacy" target="_blank">informativa privacy</a> e accetto di essere contattato per l'apertura</span></label>
+    <label class="check" style="margin-bottom:10px"><input type="checkbox" id="wl_privacy"><span class="small">Dichiaro di aver letto l'<a href="#/privacy" target="_blank">Informativa privacy</a> e accetto di essere contattato per l'apertura <span class="muted">(obbligatorio)</span></span></label>
+    ${consentBoxes("wl")}
     <button class="btn btn-lilac btn-block" data-act="waitlist">Avvisami e dammi lo sconto</button>
   </form></div>`;
 }
@@ -819,8 +821,8 @@ function pageAccount(arg) {
           <label class="f"><span>Comune</span><select class="in" id="ac_city"><option value="">Scegli…</option>${zones().map(z => `<option>${esc(z.comune)}</option>`).join("")}<option value="Altro">Altro comune</option></select></label></div>` : ""}
         <label class="f"><span>Email</span><input class="in" id="ac_email" type="email" autocomplete="email"></label>
         <label class="f"><span>Password</span><input class="in" id="ac_pw" type="password" autocomplete="${reg ? "new-password" : "current-password"}">${reg ? "<small>Almeno 8 caratteri</small>" : ""}</label>
-        ${reg ? `<label class="check" style="margin-bottom:10px"><input type="checkbox" id="ac_promo" checked><span class="small">Voglio sapere per primo di promozioni e sconti</span></label>
-          <label class="check" style="margin-bottom:16px"><input type="checkbox" id="ac_privacy"><span class="small">Ho letto l'<a href="#/privacy" target="_blank">informativa privacy</a></span></label>
+        ${reg ? `<label class="check" style="margin-bottom:10px"><input type="checkbox" id="ac_privacy"><span class="small">Dichiaro di aver letto l'<a href="#/privacy" target="_blank">Informativa privacy</a> e di essere maggiorenne <span class="muted">(obbligatorio)</span></span></label>
+          ${consentBoxes("ac")}
           <button class="btn btn-lilac btn-block" data-act="signup">Crea il mio account</button>`
         : `<button class="btn btn-pri btn-block" data-act="signin">Accedi</button>
           <p style="text-align:center;margin:14px 0 0"><button class="lnk small" data-act="forgot">Password dimenticata?</button></p>`}
@@ -839,7 +841,7 @@ function pageAccount(arg) {
       <div class="row"><label class="f"><span>Comune</span><select class="in" id="me_city"><option value="">Scegli…</option>${zones().map(z => `<option ${c.city === z.comune ? "selected" : ""}>${esc(z.comune)}</option>`).join("")}<option ${c.city === "Altro" ? "selected" : ""} value="Altro">Altro comune</option></select></label>
         <label class="f"><span>Via e numero civico</span><input class="in" id="me_addr" value="${esc(c.address || "")}"></label></div>
       <label class="f"><span>Scala, piano, citofono</span><input class="in" id="me_addn" value="${esc(c.address_notes || "")}"></label>
-      <label class="check" style="margin-bottom:14px"><input type="checkbox" id="me_promo" ${c.promo_ok ? "checked" : ""}><span class="small">Voglio sapere per primo di promozioni e sconti</span></label>
+      ${consentBoxes("me", c, 14)}
       <div class="row" style="justify-content:space-between"><button class="btn btn-pri" data-act="mesave" style="flex:0">Salva</button><button class="btn btn-ghost" data-act="signout" style="flex:0">Esci</button></div>
     </form>
     <p class="small muted" style="margin-top:12px">Per cambiare email o cancellare l'account scrivi a ${esc(company().mail)}.</p>
@@ -873,7 +875,7 @@ function titleFor(r) {
 const ACT = {
   close: closeModal,
   waitlist: async (el) => {
-    const v = id => ($("#" + id)?.value || "").trim(), p = { name: v("wl_name"), phone: v("wl_phone"), email: v("wl_email"), city: v("wl_city"), promo_ok: $("#wl_promo").checked, privacy: $("#wl_privacy").checked };
+    const v = id => ($("#" + id)?.value || "").trim(), p = { name: v("wl_name"), phone: v("wl_phone"), email: v("wl_email"), city: v("wl_city"), promo_ok: $("#wl_promo").checked, profiling_ok: $("#wl_profiling").checked, privacy: $("#wl_privacy").checked };
     if (!p.name) return toast("Scrivi il tuo nome", 1);
     if (!p.phone && !p.email) return toast("Lascia il cellulare o l'email", 1);
     if (!p.privacy) return toast("Serve il consenso per poterti contattare", 1);
@@ -886,10 +888,10 @@ const ACT = {
     if (!v("ac_name")) return toast("Scrivi nome e cognome", 1);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast("Email non valida", 1);
     if (pw.length < 8) return toast("La password deve avere almeno 8 caratteri", 1);
-    if (!$("#ac_privacy").checked) return toast("Serve il consenso privacy", 1);
+    if (!$("#ac_privacy").checked) return toast("Per iscriverti spunta la casella dell'Informativa privacy", 1);
     el.disabled = true;
     const { data, error } = await sbc.auth.signUp({ email, password: pw, options: { emailRedirectTo: location.origin + "/",
-      data: { tipo: "cliente", name: v("ac_name"), phone: v("ac_phone"), city: v("ac_city"), promo_ok: $("#ac_promo").checked } } });
+      data: { tipo: "cliente", name: v("ac_name"), phone: v("ac_phone"), city: v("ac_city"), privacy: true, promo_ok: $("#ac_promo").checked, profiling_ok: $("#ac_profiling").checked } } });
     if (error) { el.disabled = false; return toast(authErr(error), 1); }
     if (!data.session) { el.closest("form").innerHTML = `<div class="note ok">📧 Ti abbiamo mandato un'email a <b>${esc(email)}</b>: apri il link per confermare l'account, poi accedi.</div>`; return; }
     await loadCustomer(); toast("Benvenuto in MicioShop! 🐾"); location.hash = "#/account"; render();
@@ -921,7 +923,7 @@ const ACT = {
   mesave: async (el) => {
     const v = id => ($("#" + id)?.value || "").trim();
     el.disabled = true;
-    try { S.cust = await crpc("customer_save_me", { p: { name: v("me_name"), phone: v("me_phone"), city: v("me_city"), address: v("me_addr"), address_notes: v("me_addn"), promo_ok: $("#me_promo").checked } }); S.co = null; toast("Dati salvati"); render(); }
+    try { S.cust = await crpc("customer_save_me", { p: { name: v("me_name"), phone: v("me_phone"), city: v("me_city"), address: v("me_addr"), address_notes: v("me_addn"), promo_ok: $("#me_promo").checked, profiling_ok: $("#me_profiling").checked } }); S.co = null; toast("Dati salvati"); render(); }
     catch (e) { el.disabled = false; toast(errMsg(e), 1); }
   },
   signout: async () => { await sbc.auth.signOut(); S.cust = null; S.co = null; updateAccountLink(); location.hash = "#/"; toast("Sei uscito dal tuo account"); },

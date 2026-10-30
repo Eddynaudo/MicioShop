@@ -1,8 +1,8 @@
 /* MicioShop · service worker: l'app si apre subito anche con rete lenta.
    Pagina e codice: prima la rete, poi la copia salvata. Immagini: prima la copia salvata.
    Le chiamate al database (Supabase) non passano mai di qui. */
-const V = "micioshop-v6";
-const SHELL = ["./", "index.html", "css/app.css?v=6", "js/app.js?v=6", "js/staff.js?v=6", "fonts/fredoka-latin-600-normal.woff2", "fonts/nunito-latin-400-normal.woff2", "vendor/supabase.js", "img/logo.webp", "img/hero-900.webp", "img/icon-192.png", "manifest.webmanifest"];
+const V = "micioshop-v7";
+const SHELL = ["./", "index.html", "css/app.css?v=7", "js/app.js?v=7", "js/staff.js?v=7", "fonts/fredoka-latin-600-normal.woff2", "fonts/nunito-latin-400-normal.woff2", "vendor/supabase.js", "img/logo.webp", "img/hero-900.webp", "img/icon-192.png", "manifest.webmanifest"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

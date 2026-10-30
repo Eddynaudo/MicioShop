@@ -361,13 +361,14 @@ window.Staff = (() => {
       <div class="row"><label class="f"><span>Indirizzo</span><input class="in" id="nc_addr" autocomplete="off"></label><label class="f"><span>Scala, piano, citofono</span><input class="in" id="nc_addn" autocomplete="off"></label></div>
       <label class="f"><span>Note interne (il cliente non le vede)</span><textarea class="in" id="nc_notes" placeholder="Es. conosciuto al mercato di Chiavari, ha due gatti anziani"></textarea></label>
       <p class="small muted" style="margin:0 0 8px">Serve almeno il cellulare o l'email.</p>
-      <label class="check" style="margin-bottom:8px"><input type="checkbox" id="nc_promo"> <span>Il cliente mi ha dato il consenso a ricevere promozioni e sconti</span></label>
+      <label class="check" style="margin-bottom:6px"><input type="checkbox" id="nc_promo"> <span>Il cliente, maggiorenne, acconsente a ricevere materiale promozionale (punto d dell'informativa)</span></label>
+      <label class="check" style="margin-bottom:8px"><input type="checkbox" id="nc_profiling"> <span>Il cliente, maggiorenne, acconsente a offerte personalizzate in base ai suoi acquisti (punto e)</span></label>
       <label class="check" style="margin-bottom:14px"><input type="checkbox" id="nc_login"> <span>Crea anche il suo accesso al sito e mandagli l'email per scegliere la password <small class="muted">(serve l'email)</small></span></label>
       <div class="row" style="justify-content:flex-end"><span style="display:flex;gap:8px;flex:0"><button class="btn btn-ghost" data-act="close">Indietro</button><button class="btn btn-pri" id="nc_save">Crea cliente</button></span></div>`);
     $("#nc_save", m).onclick = async () => {
       const v = id => ($("#" + id, m).value || "").trim(), btn = $("#nc_save", m);
       const p = { name: v("nc_name"), phone: v("nc_phone"), email: v("nc_email").toLowerCase(), city: v("nc_city"), address: v("nc_addr"), address_notes: v("nc_addn"),
-        staff_notes: v("nc_notes"), promo_ok: $("#nc_promo", m).checked, create_login: $("#nc_login", m).checked };
+        staff_notes: v("nc_notes"), promo_ok: $("#nc_promo", m).checked, profiling_ok: $("#nc_profiling", m).checked, create_login: $("#nc_login", m).checked };
       if (!p.name) return toast("Scrivi nome e cognome", 1);
       if (!p.phone && !p.email) return toast("Serve almeno il cellulare o l'email", 1);
       if (p.create_login && !p.email) return toast("Per creare l'accesso serve l'email del cliente", 1);
@@ -397,7 +398,9 @@ window.Staff = (() => {
         <label class="f"><span>Comune</span><input class="in" id="cu_city" value="${esc(c.city || "")}"></label></div>
       <div class="row"><label class="f"><span>Indirizzo</span><input class="in" id="cu_addr" value="${esc(c.address || "")}"></label><label class="f"><span>Scala, piano, citofono</span><input class="in" id="cu_addn" value="${esc(c.address_notes || "")}"></label></div>
       <label class="f"><span>Note interne (il cliente non le vede)</span><textarea class="in" id="cu_notes">${esc(c.staff_notes || "")}</textarea></label>
-      <label class="check" style="margin-bottom:12px"><input type="checkbox" id="cu_promo" ${c.promo_ok ? "checked" : ""}> Accetta promozioni e sconti <span class="small muted">(cambialo solo se te lo chiede il cliente)</span></label>
+      <p class="small muted" style="margin:0 0 6px">Consensi: cambiali solo se te lo chiede il cliente.</p>
+      <label class="check" style="margin-bottom:6px"><input type="checkbox" id="cu_promo" ${c.promo_ok ? "checked" : ""}> <span>Materiale promozionale (punto d)${c.promo_at ? ` <small class="muted">· ${c.promo_ok ? "dato" : "revocato"} il ${fmtDate(c.promo_at.slice(0, 10), { day: "numeric", month: "short", year: "numeric" })}</small>` : ""}</span></label>
+      <label class="check" style="margin-bottom:12px"><input type="checkbox" id="cu_profiling" ${c.profiling_ok ? "checked" : ""}> <span>Offerte personalizzate in base agli acquisti (punto e)${c.profiling_at ? ` <small class="muted">· ${c.profiling_ok ? "dato" : "revocato"} il ${fmtDate(c.profiling_at.slice(0, 10), { day: "numeric", month: "short", year: "numeric" })}</small>` : ""}</span></label>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
         <button class="btn btn-pri btn-sm" data-act="csave" data-id="${c.id}">Salva</button>
         ${c.phone ? `<a class="btn btn-ghost btn-sm" href="https://wa.me/${waNum(c.phone)}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}
@@ -683,7 +686,7 @@ window.Staff = (() => {
     cnew: () => newCustomerModal(),
     csave: async el => {
       const v = id => ($("#" + id)?.value || "").trim(), c = st.cache.customers.find(x => x.id === el.dataset.id);
-      const patch = { name: v("cu_name"), phone: v("cu_phone") || null, city: v("cu_city") || null, address: v("cu_addr") || null, address_notes: v("cu_addn") || null, staff_notes: v("cu_notes") || null, promo_ok: $("#cu_promo").checked };
+      const patch = { name: v("cu_name"), phone: v("cu_phone") || null, city: v("cu_city") || null, address: v("cu_addr") || null, address_notes: v("cu_addn") || null, staff_notes: v("cu_notes") || null, promo_ok: $("#cu_promo").checked, profiling_ok: $("#cu_profiling").checked };
       if (!c.auth_id) patch.email = v("cu_email").toLowerCase() || null;
       if (!patch.name) return toast("Il nome non può essere vuoto", 1);
       try { ok(await sb.from("customers").update(patch).eq("id", c.id)); toast("Cliente salvato"); closeModal(); reload(); } catch (e) { toast(/duplicate/i.test(e.message) ? "Questa email è già di un altro cliente" : errMsg(e), 1); }
@@ -698,7 +701,7 @@ window.Staff = (() => {
     ccsv: () => {
       const rows = (st.cache.customers || []).filter(c => c.promo_ok);
       const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-      const lines = [["Nome", "Email", "Cellulare", "Comune", "Stato", "Dal"].map(q).join(";"), ...rows.map(c => [c.name, c.email, c.phone, c.city, c.auth_id ? "Account" : SRC[c.source], c.created_at.slice(0, 10)].map(q).join(";"))];
+      const lines = [["Nome", "Email", "Cellulare", "Comune", "Stato", "Dal", "Consenso promozioni dal", "Offerte personalizzate"].map(q).join(";"), ...rows.map(c => [c.name, c.email, c.phone, c.city, c.auth_id ? "Account" : SRC[c.source], c.created_at.slice(0, 10), (c.promo_at || "").slice(0, 10), c.profiling_ok ? "sì" : "no"].map(q).join(";"))];
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
       a.download = `micioshop-contatti-promozioni-${todayRome()}.csv`; a.click(); toast(`${rows.length} contatti esportati`);
     },
