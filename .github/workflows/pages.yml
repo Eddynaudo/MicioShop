@@ -1,0 +1,31 @@
+# Pubblica il sito su GitHub Pages (www.micioshop.com) a ogni aggiornamento del ramo main
+name: Pubblica su GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Prepara i file del sito (senza documentazione e migrazioni)
+        run: |
+          mkdir _site
+          cp -r index.html CNAME .nojekyll favicon.ico manifest.webmanifest sw.js css js img fonts vendor _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
