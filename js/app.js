@@ -750,7 +750,7 @@ function footer() {
     <div><a class="brand" href="#/"><img src="img/logo.webp" alt="" width="64" height="64"><b>Micio<span>Shop</span></b></a><p class="muted" style="margin-top:10px;max-width:30em">${esc(st.slogan || "")} Recco, Santa Margherita, Rapallo, Chiavari, Lavagna e Sestri Levante.</p></div>
     <div><b>Negozio</b><a href="#/gatto">Per il gatto</a><a href="#/cane">Per il cane</a><a href="#/abbonamento">Abbonamento</a><a href="#/consegne">Dove consegniamo</a><a href="#/miei">I miei ordini</a></div>
     <div><b>Contatti</b>${st.telefono ? `<a href="tel:${esc(digits(st.telefono))}">📞 ${esc(st.telefono)}</a>` : ""}${wa ? `<a href="https://wa.me/${wa}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}${st.email ? `<a href="mailto:${esc(st.email)}">✉️ ${esc(st.email)}</a>` : ""}<a href="#/info">Condizioni di vendita</a><a href="#/privacy">Privacy</a><a href="#/cookie">Cookie</a><a href="#/staff">Area staff</a></div>
-    <div class="legal">© ${new Date().getFullYear()} ${esc(c.name)}</div>
+    <div class="legal">© ${new Date().getFullYear()} ${esc(c.name)}${c.piva ? ` - P.IVA ${esc(c.piva)}` : ""}</div>
   </div>`;
 }
 
