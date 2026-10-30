@@ -1,0 +1,756 @@
+"use strict";
+/* MicioShop · negozio (catalogo, carrello, cassa, abbonamenti, i miei ordini)
+   Database: Supabase, progetto "MicioShop". La chiave qui sotto è quella pubblica (anon):
+   cosa si può leggere e scrivere lo decidono le regole del database, non il browser. */
+const SUPABASE_URL = "https://bttchebcnkbohqhiqyyf.supabase.co";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ0dGNoZWJjbmtib2hxaGlxeXlmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMzNTM4NjcsImV4cCI6MjEwODkyOTg2N30.tylUqCS15Gxnlmpn8n1xG65tk4zGRJ2YqKQHg6cBOBM";
+const STAFF_DOMAIN = "micioshop.app";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { storage: window.sessionStorage, persistSession: true, autoRefreshToken: true }
+});
+
+/* ===== utilità ===== */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const eur = n => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(Number(n || 0));
+const round2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+const DAYS = ["", "lun", "mar", "mer", "gio", "ven", "sab", "dom"];
+const DAYS_LONG = ["", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"];
+const parseDate = s => { const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
+const fmtDate = (s, o = { weekday: "long", day: "numeric", month: "long" }) => s ? parseDate(s).toLocaleDateString("it-IT", o) : "";
+const fmtDT = s => s ? new Date(s).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+const todayRome = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+const addDays = (s, n) => { const d = parseDate(s); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); };
+const digits = s => String(s || "").replace(/\D/g, "");
+const cap = s => String(s || "").charAt(0).toUpperCase() + String(s || "").slice(1);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* spazio pieno o navigazione privata */ } }
+};
+function errMsg(e) {
+  const m = (e && (e.message || e.error_description || e.msg)) || String(e);
+  if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return "Connessione assente: controlla internet e riprova";
+  return m;
+}
+async function rpc(fn, args) { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw new Error(errMsg(error)); return data; }
+function ok(r) { if (r.error) throw new Error(errMsg(r.error)); return r.data; }
+let toastT;
+function toast(msg, bad) {
+  let t = $("#toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+  t.className = "toast" + (bad ? " bad" : ""); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, bad ? 5000 : 2600);
+}
+function modal(html, opts = {}) {
+  closeModal();
+  const ov = document.createElement("div"); ov.className = "ov"; ov.id = "ov";
+  ov.innerHTML = `<div class="modal ${opts.wide ? "wide" : ""}" role="dialog" aria-modal="true">${html}</div>`;
+  ov.addEventListener("click", e => { if (e.target === ov) closeModal(); });
+  document.body.appendChild(ov); document.body.style.overflow = "hidden";
+  const f = ov.querySelector("input,textarea,select,button:not(.x)"); if (f && !opts.noFocus) setTimeout(() => f.focus(), 50);
+  return ov.firstElementChild;
+}
+function closeModal() { const o = $("#ov"); if (o) o.remove(); document.body.style.overflow = ""; }
+addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+const mh = (title, sub) => `<div class="mh"><div><h2 style="margin:0">${title}</h2>${sub ? `<div class="muted small">${sub}</div>` : ""}</div><button class="x" data-act="close" aria-label="Chiudi">×</button></div>`;
+function ask(title, { label = "", placeholder = "", required = 0, okText = "Conferma", danger = false, textarea = true } = {}) {
+  return new Promise(res => {
+    const m = modal(`${mh(esc(title))}<label class="f"><span>${esc(label)}</span>${textarea
+      ? `<textarea class="in" id="askv" placeholder="${esc(placeholder)}"></textarea>`
+      : `<input class="in" id="askv" placeholder="${esc(placeholder)}">`}</label>
+      <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" data-act="close" style="flex:0">Indietro</button>
+      <button class="btn ${danger ? "btn-bad" : "btn-pri"}" id="askok" style="flex:0">${esc(okText)}</button></div>`);
+    $("#askok", m).onclick = () => { const v = $("#askv", m).value.trim(); if (v.length < required) { toast(`Scrivi almeno ${required} caratteri`, 1); return; } closeModal(); res(v); };
+    const obs = new MutationObserver(() => { if (!document.body.contains(m)) { obs.disconnect(); res(null); } });
+    obs.observe(document.body, { childList: true });
+  });
+}
+
+/* ===== catalogo e illustrazioni ===== */
+const CATS = { umido: "Umido", secco: "Crocchette", dieta: "Diete veterinarie", lettiera: "Lettiere", snack: "Snack", accessori: "Accessori" };
+const CAT_ORDER = ["umido", "secco", "dieta", "lettiera", "snack", "accessori"];
+const STATUS = { nuovo: "Ricevuto", confermato: "Confermato", in_consegna: "In consegna", consegnato: "Consegnato", annullato: "Annullato", rimborsato: "Rimborsato" };
+const SUBST = { attivo: "Attivo", in_pausa: "In pausa", annullato: "Annullato" };
+const PAY = { carta_online: "Carta", alla_consegna: "Alla consegna" };
+const PAYST = { pagato: "Pagato", da_incassare: "Da incassare", incassato: "Incassato", rimborsato: "Rimborsato" };
+const ART = {
+  umido: ["#fde8f3", "#c66be0", "#9b3fbb"], secco: ["#e6f0ff", "#0b4fb3", "#5bd8e6"], dieta: ["#e4f6ee", "#1d8a4e", "#9be0bd"],
+  lettiera: ["#f3efe4", "#8a7a5c", "#e3d8bf"], snack: ["#fbfdc9", "#c66be0", "#eef500"], accessori: ["#f5eafa", "#0b4fb3", "#c66be0"]
+};
+function petMark(dog, x, y, fill) {
+  return dog
+    ? `<g transform="translate(${x} ${y})" fill="${fill}"><ellipse cx="-11" cy="-2" rx="6" ry="11" transform="rotate(18 -11 -2)"/><ellipse cx="11" cy="-2" rx="6" ry="11" transform="rotate(-18 11 -2)"/><circle cx="0" cy="2" r="12"/><circle cx="0" cy="7" r="3" fill="#fff"/></g>`
+    : `<g transform="translate(${x} ${y})" fill="${fill}"><path d="M-13 10 V-6 L-12 -16 L-4 -8 H4 L12 -16 L13 -6 V10 Q0 18 -13 10z"/><circle cx="-5" cy="1" r="2.2" fill="#7ad36b"/><circle cx="5" cy="1" r="2.2" fill="#7ad36b"/></g>`;
+}
+function art(p, alt = "") {
+  if (p.image_url) return `<img src="${esc(p.image_url)}" alt="${esc(alt)}" loading="lazy">`;
+  const [bg, a, b] = ART[p.category] || ART.secco, dog = p.species === "cane", ink = "#141218";
+  const size = esc(p.size || ""), lab = `<text x="100" y="${p.category === "umido" ? 128 : 150}" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="600" font-size="15" fill="${ink}">${size}</text>`;
+  let body;
+  if (p.category === "secco" || p.category === "dieta") {
+    body = `<path d="M56 54h88l10 20v92a12 12 0 0 1-12 12H58a12 12 0 0 1-12-12V74z" fill="${a}"/><rect x="54" y="44" width="92" height="14" rx="4" fill="${b}"/>
+      <rect x="64" y="86" width="72" height="76" rx="14" fill="#fff"/>${petMark(dog, 100, 112, ink)}${lab}
+      ${p.category === "dieta" ? `<g fill="${a}"><rect x="128" y="64" width="10" height="26" rx="3"/><rect x="120" y="72" width="26" height="10" rx="3"/></g>` : ""}`;
+  } else if (p.category === "umido") {
+    body = `<rect x="52" y="78" width="96" height="76" rx="12" fill="${a}"/><ellipse cx="100" cy="78" rx="48" ry="12" fill="${b}"/><ellipse cx="100" cy="76" rx="38" ry="7" fill="#fff" opacity=".35"/>
+      <rect x="52" y="98" width="96" height="40" fill="#fff"/>${petMark(dog, 70, 118, ink)}<text x="118" y="123" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="600" font-size="12" fill="${ink}">${size}</text>`;
+  } else if (p.category === "lettiera") {
+    body = `<path d="M50 70h100l-10 100H60z" fill="${a}"/><rect x="44" y="58" width="112" height="18" rx="6" fill="${b}"/><path d="M80 58q20-26 40 0" stroke="${b}" stroke-width="7" fill="none" stroke-linecap="round"/>
+      <rect x="66" y="100" width="68" height="64" rx="12" fill="#fff"/>${petMark(dog, 100, 122, ink)}${lab.replace('y="150"', 'y="156"')}`;
+  } else if (p.category === "snack") {
+    body = `<path d="M60 56h80q8 0 8 8v100q0 10-10 10H62q-10 0-10-10V64q0-8 8-8z" fill="${b}"/><rect x="52" y="56" width="96" height="16" rx="6" fill="${a}"/>
+      <path d="M78 112q22-26 44 0q-22 26-44 0z" fill="${a}"/><path d="M122 112l12-10v20z" fill="${a}"/><circle cx="90" cy="108" r="3" fill="#fff"/>${lab}`;
+  } else {
+    body = `<circle cx="100" cy="104" r="46" fill="${a}"/><g stroke="${b}" stroke-width="5" fill="none" stroke-linecap="round"><path d="M62 84q38 10 72 54"/><path d="M58 108q42 2 82-26"/><path d="M80 146q10-40 46-80"/></g>
+      <path d="M140 140q26 6 24 30" stroke="${a}" stroke-width="5" fill="none" stroke-linecap="round"/>${size ? lab.replace('y="150"', 'y="178"') : ""}`;
+  }
+  return `<svg viewBox="0 0 200 200" role="img" aria-label="${esc(alt || p.name)}"><rect width="200" height="200" fill="${bg}"/>${body}</svg>`;
+}
+
+/* ===== stato ===== */
+const S = {
+  settings: {}, products: [], byId: {}, ready: false,
+  cart: LS.get("ms_cart", []), sub: LS.get("ms_sub", { on: false, weeks: 4 }),
+  coupon: null, me: LS.get("ms_me", null), dates: {},
+  filt: { gatto: { cat: "", tag: "", q: "" }, cane: { cat: "", tag: "", q: "" } },
+  co: null, phoneOrder: sessionStorage.getItem("ms_phone") === "1", lastHash: null, installEvt: null
+};
+const tokens = k => LS.get(k, []);
+const addToken = (k, t) => { const a = tokens(k); if (!a.includes(t)) { a.unshift(t); LS.set(k, a.slice(0, 60)); } };
+
+async function loadCatalog() {
+  const [st, pr] = await Promise.all([
+    sb.from("settings").select("data").eq("id", 1).maybeSingle(),
+    sb.from("products").select("*").order("sort").order("name")
+  ]);
+  S.settings = ok(st)?.data || {};
+  S.products = ok(pr) || [];
+  S.byId = Object.fromEntries(S.products.map(p => [p.id, p]));
+  S.cart = S.cart.filter(l => S.byId[l.id]);
+  S.ready = true;
+}
+const zones = () => S.settings.zone || [];
+const zoneDays = z => (z.giorni || []).map(d => DAYS[d]).join(" e ");
+
+/* ===== carrello ===== */
+function saveCart() { LS.set("ms_cart", S.cart); LS.set("ms_sub", S.sub); updateCartBadge(); }
+function qtyOf(id) { return (S.cart.find(l => l.id === id) || {}).qty || 0; }
+function setQty(id, q) {
+  const p = S.byId[id]; if (!p) return;
+  q = Math.max(0, Math.min(20, q));
+  if (q > 0 && !S.phoneOrder && q > p.stock) { toast(`Ne abbiamo solo ${Math.max(p.stock, 0)} disponibili`, 1); q = Math.max(0, p.stock); }
+  const l = S.cart.find(x => x.id === id);
+  if (q === 0) S.cart = S.cart.filter(x => x.id !== id); else if (l) l.qty = q; else S.cart.push({ id, qty: q });
+  saveCart();
+}
+function updateCartBadge() { const n = S.cart.reduce((s, l) => s + l.qty, 0); $("#cartN").textContent = n; }
+function cartLines() { return S.cart.map(l => ({ ...l, p: S.byId[l.id] })).filter(l => l.p); }
+function subPossible() { return cartLines().some(l => l.p.subscribable); }
+function totals() {
+  const st = S.settings, lines = cartLines();
+  const sub = round2(lines.reduce((s, l) => s + Number(l.p.price) * l.qty, 0));
+  const subOn = S.sub.on && subPossible();
+  const pSub = subOn ? Number(st.scontoAbbonamento || 0) : 0, pCpn = S.coupon ? Number(S.coupon.percent) : 0;
+  const pct = Math.min(pSub + pCpn, 50), disc = round2(sub * pct / 100);
+  const soglia = Number(st.sogliaConsegnaGratis || 0), fee = sub > 0 && (sub - disc) < soglia ? Number(st.costoConsegna || 0) : 0;
+  const total = round2(sub - disc + fee), rate = Number(st.ivaPercent || 22), taxable = round2(total / (1 + rate / 100));
+  return { lines, sub, subOn, pSub, pCpn, disc, fee, soglia, total, rate, taxable, vat: round2(total - taxable), missing: Math.max(0, round2(soglia - (sub - disc))), min: Number(st.ordineMinimo || 0) };
+}
+function stepper(id, q) {
+  return `<span class="stepper"><button data-act="qty" data-id="${esc(id)}" data-d="-1" aria-label="Togli uno">−</button><span>${q}</span><button data-act="qty" data-id="${esc(id)}" data-d="1" aria-label="Aggiungi uno">+</button></span>`;
+}
+function buyCtl(p) {
+  if (p.stock <= 0 && !S.phoneOrder) return `<span class="soldout">Esaurito</span>`;
+  const q = qtyOf(p.id);
+  return q ? stepper(p.id, q) : `<button class="addbtn" data-act="add" data-id="${esc(p.id)}" aria-label="Aggiungi ${esc(p.name)} al carrello">+</button>`;
+}
+
+/* ===== componenti pagina ===== */
+function prodCard(p) {
+  const tags = [p.subscribable ? "↻ abbonamento" : "", ...(p.tags || []).filter(t => t !== "adulto").slice(0, 1)].filter(Boolean);
+  return `<article class="card prod">
+    <a class="art" href="#/p/${esc(p.id)}" aria-label="${esc(p.name)}">${art(p)}</a>
+    ${tags.length ? `<div class="tags">${tags.map(t => `<span>${esc(t)}</span>`).join("")}</div>` : ""}
+    <div class="body">
+      <div class="brandline">${esc(p.brand || CATS[p.category])}</div>
+      <h3><a href="#/p/${esc(p.id)}" style="color:inherit;text-decoration:none">${esc(p.name)}</a></h3>
+      <div class="size">${esc(p.size || "")}</div>
+      <div class="pfoot"><span class="price">${eur(p.price)}</span><span data-buy="${esc(p.id)}">${buyCtl(p)}</span></div>
+    </div></article>`;
+}
+function refreshBuy() { $$("[data-buy]").forEach(el => { const p = S.byId[el.dataset.buy]; if (p) el.innerHTML = buyCtl(p); }); }
+
+const ICO = {
+  home: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M10 20v-5h4v5"/></svg>`,
+  van: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h12v9H3z"/><path d="M15 10h3l3 3v3h-6"/><circle cx="7" cy="17.5" r="1.7"/><circle cx="17.5" cy="17.5" r="1.7"/></svg>`,
+  loop: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg>`,
+  search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
+  trash: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>`
+};
+function promises() {
+  const st = S.settings;
+  return `<div class="promises">
+    <div class="promise"><span class="ico" style="background:var(--lilac-soft);color:var(--lilac-d)">${ICO.home}</span><div><b>Fino in casa</b>Anche al quarto piano senza ascensore.</div></div>
+    <div class="promise"><span class="ico" style="background:var(--sky-soft);color:var(--blue)">${ICO.van}</span><div><b>Giri fissi</b>Ogni comune ha il suo giorno, ${esc(st.fasciaOraria || "al mattino")}.</div></div>
+    <div class="promise"><span class="ico" style="background:var(--lemon-soft);color:#5b5d00">${ICO.loop}</span><div><b>Abbonamento −${esc(st.scontoAbbonamento || 0)}%</b>Si rinnova da solo, salti quando vuoi.</div></div>
+  </div>`;
+}
+function zonesHtml() {
+  return `<div class="zones">${zones().map(z => `<div class="zone"><b>${esc(z.comune)}</b><span class="days">${(z.giorni || []).map(d => `<span>${DAYS_LONG[d]}</span>`).join("")}</span></div>`).join("")}</div>`;
+}
+const pageHead = (h, sub) => `<div class="shop-head"><div class="wrap"><h1>${h}</h1>${sub ? `<p class="muted" style="max-width:46em">${sub}</p>` : ""}</div></div>`;
+
+/* ===== pagine ===== */
+function pageHome() {
+  const st = S.settings, feat = S.products.filter(p => p.featured && p.available && p.species === "gatto").slice(0, 8);
+  const dogs = S.products.filter(p => p.species === "cane" && p.available).length;
+  return `
+  <section class="hero"><div class="wrap">
+    <div>
+      <h1>La pappa del tuo micio, <span>portata fino in casa</span>.</h1>
+      <p class="lead">Cibo, lettiera e snack consegnati da noi, con il nostro furgone, fino alla porta di casa. A Recco, Santa Margherita, Rapallo, Chiavari, Lavagna e Sestri Levante.</p>
+      <div class="ctas"><a class="btn btn-lilac" href="#/gatto">Scegli la pappa</a><a class="btn btn-ghost" href="#/abbonamento">Come funziona l'abbonamento</a></div>
+      ${promises()}
+    </div>
+    <div class="hero-img">
+      <picture><source type="image/webp" srcset="img/hero-900.webp 900w, img/hero-1600.webp 1600w" sizes="(max-width:900px) 100vw, 560px">
+      <img src="img/hero-900.jpg" srcset="img/hero-900.jpg 900w, img/hero-1600.jpg 1600w" sizes="(max-width:900px) 100vw, 560px" alt="Un gattino bianco a pancia in su che guarda in alto: ti senti osservato? Bene! La pappa?" width="1977" height="1327" fetchpriority="high"></picture>
+      <div class="hero-badge"><i>🚚</i>Consegna gratis da ${eur(st.sogliaConsegnaGratis)}</div>
+    </div>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <div class="sec-head"><h2>Come funziona</h2></div>
+    <div class="steps">
+      <div class="card step"><h3>Scegli la pappa</h3><p>Umido, crocchette, diete veterinarie, lettiere e snack.</p></div>
+      <div class="card step"><h3>Scegli il giorno</h3><p>Ogni comune ha il suo giro fisso. Ordina entro le ${esc(st.oraLimite || 12)} per avere la consegna già dal giorno dopo.</p></div>
+      <div class="card step"><h3>Te la portiamo in casa</h3><p>Fascia ${esc(st.fasciaOraria || "del mattino")}. Il giorno prima ti scriviamo su WhatsApp.</p></div>
+      <div class="card step"><h3>Si rinnova da solo</h3><p>Con l'abbonamento non ci pensi più: salti, sposti o metti in pausa dal telefono.</p></div>
+    </div>
+  </div></section>
+
+  ${feat.length ? `<section class="sec" style="padding-top:0"><div class="wrap">
+    <div class="sec-head"><div><h2>I più scelti</h2><p class="muted">I formati scorta: pesanti da portare, leggeri per te.</p></div><a class="btn btn-ghost btn-sm" href="#/gatto">Tutto per il gatto →</a></div>
+    <div class="grid">${feat.map(prodCard).join("")}</div>
+  </div></section>` : ""}
+
+  <section class="sec" style="padding-top:0"><div class="wrap">
+    <div class="band">
+      <div>
+        <h2>Abbonati e non restare mai senza</h2>
+        <p>Scegli i prodotti e ogni quante settimane riceverli. Il resto lo facciamo noi.</p>
+        <ul><li>Sconto del ${esc(st.scontoAbbonamento || 0)}% su ogni consegna</li><li>Ogni 2, 4 o 6 settimane, nel giorno del tuo comune</li><li>Salti, sposti o metti in pausa quando vuoi, senza vincoli</li></ul>
+        <a class="btn btn-lemon" href="#/abbonamento">Scopri l'abbonamento</a>
+      </div>
+      <div style="text-align:center"><div class="big">−${esc(st.scontoAbbonamento || 0)}%</div><p style="margin:6px 0 0">su ogni consegna in abbonamento</p></div>
+    </div>
+  </div></section>
+
+  <section class="sec" style="padding-top:0" id="zone"><div class="wrap">
+    <div class="sec-head"><div><h2>Dove e quando consegniamo</h2><p class="muted">Consegna ${eur(st.costoConsegna)}, gratis da ${eur(st.sogliaConsegnaGratis)} di spesa. Fascia oraria ${esc(st.fasciaOraria || "")}.</p></div></div>
+    ${zonesHtml()}
+  </div></section>
+
+  ${dogs ? `<section class="sec" style="padding-top:0"><div class="wrap"><div class="dogband">
+    <div style="flex:1"><h3>Hai anche un cane?</h3><p>Una piccola selezione per lui: crocchette in sacchi grandi, umido e snack. Arriva insieme alla pappa del gatto.</p></div>
+    <a class="btn btn-blue" href="#/cane">Vedi i prodotti per cani</a></div></div></section>` : ""}`;
+}
+
+function pageShop(species) {
+  const f = S.filt[species], all = S.products.filter(p => p.species === species && (p.available || S.phoneOrder));
+  const cats = CAT_ORDER.filter(c => all.some(p => p.category === c));
+  const inCat = all.filter(p => !f.cat || p.category === f.cat);
+  const tags = [...new Set(inCat.flatMap(p => p.tags || []))].filter(t => t !== "adulto").sort();
+  const q = f.q.trim().toLowerCase();
+  const list = inCat.filter(p => (!f.tag || (p.tags || []).includes(f.tag)) && (!q || [p.name, p.brand, p.description, p.size, ...(p.tags || [])].join(" ").toLowerCase().includes(q)));
+  const cat = species === "gatto";
+  return `${pageHead(cat ? "Per il tuo gatto" : "Per il tuo cane",
+      cat ? "Umido, crocchette, diete veterinarie, lettiere e snack. Tutto arriva insieme, nel giorno di consegna del tuo comune."
+          : "Una piccola selezione per il cane: i sacchi grandi te li portiamo in casa, insieme alla pappa del gatto.")}
+  <div class="wrap">
+    <div class="species"><a href="#/gatto" class="${cat ? "on" : ""}">🐱 Gatto</a><a href="#/cane" class="${!cat ? "on" : ""}">🐶 Cane</a></div>
+    <div class="chips" role="group" aria-label="Categorie">
+      <button class="chip ${!f.cat ? "on" : ""}" data-act="cat" data-v="">Tutti</button>
+      ${cats.map(c => `<button class="chip ${f.cat === c ? "on" : ""}" data-act="cat" data-v="${c}">${CATS[c]}</button>`).join("")}
+    </div>
+    <div class="tools">
+      <label class="search"><span class="sr">Cerca</span>${ICO.search}<input class="in" id="q" type="search" placeholder="Cerca: salmone, sterilizzato…" value="${esc(f.q)}"></label>
+      ${tags.length ? `<div class="chips" role="group" aria-label="Filtri">${tags.map(t => `<button class="chip ${f.tag === t ? "on" : ""}" data-act="tag" data-v="${esc(t)}">${esc(cap(t))}</button>`).join("")}</div>` : ""}
+    </div>
+    <div id="plist">${list.length ? `<div class="grid">${list.map(prodCard).join("")}</div>`
+      : `<div class="empty"><div class="big">🔎</div><p>Nessun prodotto con questi filtri.</p><button class="btn btn-ghost btn-sm" data-act="clearf">Togli i filtri</button></div>`}</div>
+  </div>`;
+}
+
+function pageProduct(id) {
+  const p = S.byId[id];
+  if (!p) return `<div class="wrap empty"><div class="big">🐾</div><p>Prodotto non trovato.</p><a class="btn btn-ghost" href="#/gatto">Torna al negozio</a></div>`;
+  const st = S.settings;
+  return `<div class="wrap">
+    <p style="margin:18px 0 0"><a href="#/${p.species}" class="small">← ${p.species === "gatto" ? "Tutto per il gatto" : "Tutto per il cane"}</a></p>
+    <div class="pdet">
+      <div class="art">${art(p)}</div>
+      <div>
+        <div class="muted small" style="font-weight:800;text-transform:uppercase;letter-spacing:.04em">${esc(p.brand || "")} · ${CATS[p.category]}</div>
+        <h1 style="font-size:clamp(1.6rem,3.4vw,2.3rem);margin-top:6px">${esc(p.name)}</h1>
+        <div class="muted">${esc(p.size || "")}</div>
+        <div class="buy"><span class="price">${eur(p.price)}</span><span data-buy="${esc(p.id)}">${buyCtl(p)}</span></div>
+        ${p.description ? `<p>${esc(p.description)}</p>` : ""}
+        ${(p.tags || []).length ? `<div class="chips" style="margin:8px 0">${p.tags.map(t => `<span class="pill">${esc(cap(t))}</span>`).join("")}</div>` : ""}
+        <div class="facts">
+          <div>${ICO.home}<span>Consegna fino in casa nel giorno fisso del tuo comune</span></div>
+          ${p.subscribable ? `<div>${ICO.loop}<span>Disponibile in abbonamento con lo sconto del ${esc(st.scontoAbbonamento || 0)}%</span></div>` : ""}
+          ${p.category === "dieta" ? `<div class="note warn">Le diete veterinarie vanno usate su indicazione del tuo veterinario.</div>` : ""}
+          ${p.stock > 0 && p.stock <= 3 ? `<div class="note warn">Ultimi ${p.stock} pezzi disponibili.</div>` : ""}
+        </div>
+        <p style="margin-top:22px"><a class="btn btn-lilac" href="#/carrello">Vai al carrello</a></p>
+      </div>
+    </div></div>`;
+}
+
+function summaryBox(t, extra = "") {
+  return `<div class="card pad sum">
+    <h3>Riepilogo</h3>
+    <div class="tr"><span>Prodotti</span><span>${eur(t.sub)}</span></div>
+    ${t.disc ? `<div class="tr disc"><span>Sconto ${[t.pSub ? `abbonamento ${t.pSub}%` : "", t.pCpn ? `codice ${S.coupon.code} ${t.pCpn}%` : ""].filter(Boolean).join(" + ")}</span><span>−${eur(t.disc)}</span></div>` : ""}
+    <div class="tr"><span>Consegna in casa</span><span>${t.fee ? eur(t.fee) : "Gratis"}</span></div>
+    <div class="tr tot"><span>Totale</span><span>${eur(t.total)}</span></div>
+    <div class="tr tiny muted"><span>di cui IVA ${t.rate}%</span><span>${eur(t.vat)}</span></div>
+    ${t.fee && t.missing > 0 ? `<div style="margin-top:10px"><div class="small">Ti mancano <b>${eur(t.missing)}</b> per la consegna gratis</div><div class="progress"><i style="width:${Math.min(100, Math.round((t.sub - t.disc) / t.soglia * 100))}%"></i></div></div>` : ""}
+    ${extra}
+  </div>`;
+}
+
+function pageCart() {
+  const t = totals(), st = S.settings;
+  if (!t.lines.length) return `<div class="wrap empty"><div class="big">🧺</div><h2>Il carrello è vuoto</h2><p>Il tuo micio ti guarda. Con quegli occhi.</p><a class="btn btn-lilac" href="#/gatto">Scegli la pappa</a></div>`;
+  const subOk = subPossible(), excluded = t.lines.filter(l => !l.p.subscribable);
+  return `<div class="wrap"><div class="two">
+    <div>
+      <h1 style="font-size:2rem">Il tuo carrello</h1>
+      <div class="card pad">${t.lines.map(l => `<div class="line">
+        <a class="thumb" href="#/p/${esc(l.id)}">${art(l.p)}</a>
+        <div><b>${esc(l.p.name)}</b><span class="muted small">${esc(l.p.size || "")} · ${eur(l.p.price)}</span></div>
+        <div class="r"><b>${eur(l.p.price * l.qty)}</b>${stepper(l.id, l.qty)}</div></div>`).join("")}
+      </div>
+      ${subOk ? `<div class="subbox">
+        <label class="check"><input type="checkbox" data-act="subon" ${S.sub.on ? "checked" : ""}><span><b>Ricevilo in abbonamento e risparmia il ${esc(st.scontoAbbonamento || 0)}%</b><br><span class="small muted" style="font-weight:600">Te lo riportiamo in automatico. Salti, sposti o annulli quando vuoi.</span></span></label>
+        ${S.sub.on ? `<div class="freq" role="group" aria-label="Ogni quante settimane">${[2, 4, 6].map(w => `<button class="chip ${S.sub.weeks === w ? "on" : ""}" data-act="weeks" data-v="${w}">ogni ${w} settimane</button>`).join("")}</div>
+          ${excluded.length ? `<p class="small muted" style="margin:10px 0 0">Non entrano nell'abbonamento (arrivano solo questa volta): ${excluded.map(l => esc(l.p.name)).join(", ")}.</p>` : ""}` : ""}
+      </div>` : ""}
+      <div class="card pad">
+        <b>Hai un codice sconto?</b> <span class="small muted">Te l'ha dato il tuo veterinario, toelettatore o un amico.</span>
+        ${S.coupon ? `<div class="note ok" style="margin-top:10px;display:flex;justify-content:space-between;gap:10px;align-items:center"><span>Codice <b>${esc(S.coupon.code)}</b>: −${S.coupon.percent}%${S.coupon.first_order_only ? " sul primo ordine" : ""}</span><button class="lnk" data-act="nocoupon">Togli</button></div>`
+          : `<div class="cpn"><input class="in" id="cpn" placeholder="Es. VET-RAPALLO" autocapitalize="characters"><button class="btn btn-ghost" data-act="coupon">Applica</button></div>`}
+      </div>
+    </div>
+    <div>${summaryBox(t, `
+      ${t.sub < t.min ? `<div class="note warn" style="margin-top:12px">L'ordine minimo è di ${eur(t.min)}.</div>` : ""}
+      <a class="btn btn-pri btn-block" style="margin-top:14px" href="#/cassa" ${t.sub < t.min ? `aria-disabled="true" data-act="nomin"` : ""}>Scegli giorno e consegna →</a>
+      <a class="btn btn-ghost btn-block" style="margin-top:8px" href="#/gatto">Continua a scegliere</a>`)}</div>
+  </div></div>`;
+}
+
+/* ----- cassa ----- */
+function initCheckout() {
+  const me = S.me || {};
+  if (!S.co) S.co = {
+    customer_name: S.phoneOrder ? "" : me.customer_name || "", phone: S.phoneOrder ? "" : me.phone || "", email: S.phoneOrder ? "" : me.email || "",
+    city: S.phoneOrder ? "" : me.city || "", address: S.phoneOrder ? "" : me.address || "", address_notes: S.phoneOrder ? "" : me.address_notes || "",
+    delivery_date: "", payment: "alla_consegna", card: { num: "", exp: "", cvc: "", name: "" },
+    pets: S.phoneOrder ? [] : (me.pets || []), notes: "", remember: !S.phoneOrder, privacy: false, busy: false
+  };
+  if (S.co.city && !S.dates[S.co.city]) loadDates(S.co.city);
+}
+async function loadDates(city) {
+  try {
+    S.dates[city] = await rpc("delivery_dates", { p_city: city, p_count: 6 });
+    if (S.co && S.co.city === city && !S.dates[city].includes(S.co.delivery_date)) S.co.delivery_date = S.dates[city][0] || "";
+  } catch (e) { S.dates[city] = []; toast(errMsg(e), 1); }
+  if (route().page === "cassa") renderDates();
+}
+function datesHtml() {
+  const c = S.co;
+  if (!c.city) return `<p class="muted small" style="margin:0">Scegli prima il comune: ti mostriamo i giorni del giro.</p>`;
+  const ds = S.dates[c.city];
+  if (!ds) return `<div class="loading" style="padding:14px 0"><span class="spin"></span></div>`;
+  if (!ds.length) return `<div class="note warn">Nessun giorno disponibile per ${esc(c.city)} nelle prossime settimane.</div>`;
+  const z = zones().find(x => x.comune === c.city);
+  return `<p class="small muted" style="margin:0 0 10px">A ${esc(c.city)} passiamo il ${esc(zoneDays(z || {}))}, ${esc(S.settings.fasciaOraria || "")}.</p>
+    <div class="chips" role="radiogroup" aria-label="Giorno di consegna">${ds.map(d => `<button class="chip date ${c.delivery_date === d ? "on" : ""}" role="radio" aria-checked="${c.delivery_date === d}" data-act="date" data-v="${d}"><small>${fmtDate(d, { weekday: "short" })}</small><b>${parseDate(d).getDate()}</b><small>${fmtDate(d, { month: "short" })}</small></button>`).join("")}</div>`;
+}
+function renderDates() { const el = $("#dates"); if (el) el.innerHTML = datesHtml(); }
+function petsHtml() {
+  return S.co.pets.map((p, i) => `<div class="pet">
+    <input class="in" placeholder="Nome (es. Briciola)" value="${esc(p.nome)}" data-pet="${i}" data-k="nome" aria-label="Nome">
+    <select class="in" data-pet="${i}" data-k="specie" aria-label="Specie"><option value="gatto" ${p.specie !== "cane" ? "selected" : ""}>Gatto</option><option value="cane" ${p.specie === "cane" ? "selected" : ""}>Cane</option></select>
+    <button class="iconbtn" data-act="petdel" data-i="${i}" aria-label="Togli">${ICO.trash}</button></div>`).join("");
+}
+function pageCheckout() {
+  const t = totals(), c = S.co, st = S.settings;
+  if (!t.lines.length) return pageCart();
+  const field = (k, label, attrs = "", hint = "") => `<label class="f"><span>${label}</span><input class="in" data-co="${k}" value="${esc(c[k])}" ${attrs}>${hint ? `<small>${hint}</small>` : ""}</label>`;
+  return `<div class="wrap"><div class="two">
+    <form id="coform" novalidate>
+      <h1 style="font-size:2rem">${S.phoneOrder ? "Ordine telefonico" : "Consegna e pagamento"}</h1>
+      <div class="card pad block"><h2><i>1</i>Dove te la portiamo</h2>
+        <div class="row">${field("customer_name", "Nome e cognome", 'autocomplete="name" required')}${field("phone", "Cellulare", 'type="tel" autocomplete="tel" inputmode="tel" required', "Ti scriviamo su WhatsApp il giorno prima")}</div>
+        <div class="row">
+          <label class="f"><span>Comune</span><select class="in" data-co="city" required><option value="">Scegli…</option>${zones().map(z => `<option ${c.city === z.comune ? "selected" : ""}>${esc(z.comune)}</option>`).join("")}</select><small>Consegniamo solo in questi comuni</small></label>
+          ${field("address", "Via e numero civico", 'autocomplete="street-address" required')}
+        </div>
+        ${field("address_notes", "Scala, piano, citofono", 'placeholder="Es. scala B, 4° piano senza ascensore, citofono Rossi"')}
+        ${field("email", "Email (facoltativa)", 'type="email" autocomplete="email"', "Per ricevere il riepilogo")}
+      </div>
+      <div class="card pad block"><h2><i>2</i>Quando</h2><div id="dates">${datesHtml()}</div>
+        <p class="tiny muted" style="margin:10px 0 0">Ordini entro le ${esc(st.oraLimite || 12)}: consegna già dal giorno dopo, se è il giorno del tuo comune.</p></div>
+      <div class="card pad block"><h2><i>3</i>Per chi è la pappa <span class="small muted" style="font-family:var(--body);font-weight:600">(facoltativo)</span></h2>
+        <div class="pets" id="pets">${petsHtml()}</div>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="petadd">+ Aggiungi un animale</button>
+      </div>
+      <div class="card pad block"><h2><i>4</i>Pagamento</h2>
+        <div class="pay">
+          <label class="payopt ${c.payment === "alla_consegna" ? "on" : ""}"><input type="radio" name="pay" value="alla_consegna" data-co="payment" ${c.payment === "alla_consegna" ? "checked" : ""}><span><b>Alla consegna</b><span class="small muted">Contanti o carta col POS quando arriviamo</span></span></label>
+          <label class="payopt ${c.payment === "carta_online" ? "on" : ""}"><input type="radio" name="pay" value="carta_online" data-co="payment" ${c.payment === "carta_online" ? "checked" : ""}><span><b>Carta online</b><span class="small muted">Visa, Mastercard, American Express</span></span></label>
+        </div>
+        ${c.payment === "carta_online" ? `<div style="margin-top:12px">
+          <div class="note warn" style="margin-bottom:12px">Pagamento con carta in <b>modalità di prova</b>: nessun addebito reale. Prova con 4242 4242 4242 4242.</div>
+          <label class="f"><span>Numero della carta</span><input class="in" id="cc" inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" value="${esc(c.card.num)}"></label>
+          <div class="row"><label class="f"><span>Scadenza</span><input class="in" id="ccexp" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/AA" value="${esc(c.card.exp)}"></label>
+          <label class="f"><span>CVC</span><input class="in" id="cccvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123" value="${esc(c.card.cvc)}"></label></div></div>` : ""}
+        <label class="f" style="margin-top:12px"><span>Note per noi (facoltative)</span><textarea class="in" data-co="notes" placeholder="Es. lasciare al vicino se non ci sono">${esc(c.notes)}</textarea></label>
+        ${S.phoneOrder ? "" : `<label class="check" style="margin-bottom:10px"><input type="checkbox" data-co="remember" ${c.remember ? "checked" : ""}><span class="small">Ricorda i miei dati su questo telefono</span></label>
+        <label class="check"><input type="checkbox" data-co="privacy" ${c.privacy ? "checked" : ""}><span class="small">Ho letto le <a href="#/info" target="_blank">informazioni su consegne e privacy</a> e accetto che i miei dati siano usati per consegnare l'ordine</span></label>`}
+      </div>
+    </form>
+    <div>${summaryBox(t, `
+      ${t.subOn ? `<div class="note" style="margin-top:12px">↻ Abbonamento ogni <b>${S.sub.weeks} settimane</b>: le prossime consegne arrivano da sole, con lo sconto.</div>` : ""}
+      <button class="btn btn-pri btn-block" style="margin-top:14px" data-act="placeorder" ${c.busy ? "disabled" : ""}>${c.busy ? `<span class="spin"></span> Invio…` : `Conferma l'ordine · ${eur(t.total)}`}</button>
+      <a class="btn btn-ghost btn-block" style="margin-top:8px" href="#/carrello">Torna al carrello</a>`)}</div>
+  </div></div>`;
+}
+function luhn(n) { let s = 0, alt = false; for (let i = n.length - 1; i >= 0; i--) { let d = +n[i]; if (alt) { d *= 2; if (d > 9) d -= 9; } s += d; alt = !alt; } return s % 10 === 0; }
+function cardBrand(n) { return /^4/.test(n) ? "Visa" : /^(5[1-5]|2[2-7])/.test(n) ? "Mastercard" : /^3[47]/.test(n) ? "American Express" : "Carta"; }
+async function placeOrder() {
+  const c = S.co, t = totals();
+  if (c.busy) return;
+  const need = [["customer_name", "nome e cognome"], ["phone", "cellulare"], ["city", "comune"], ["address", "indirizzo"]].filter(([k]) => !String(c[k] || "").trim());
+  if (need.length) return toast("Manca: " + need.map(x => x[1]).join(", "), 1);
+  if (digits(c.phone).length < 6) return toast("Controlla il numero di cellulare", 1);
+  if (!c.delivery_date) return toast("Scegli il giorno di consegna", 1);
+  if (!S.phoneOrder && !c.privacy) return toast("Serve il consenso per usare i dati della consegna", 1);
+  if (t.sub < t.min) return toast(`L'ordine minimo è di ${eur(t.min)}`, 1);
+  let card = {};
+  if (c.payment === "carta_online") {
+    const n = digits($("#cc")?.value), exp = ($("#ccexp")?.value || "").trim(), cvc = digits($("#cccvc")?.value);
+    const [mm, yy] = exp.split("/").map(x => parseInt(x, 10));
+    const expOk = mm >= 1 && mm <= 12 && yy >= 0 && new Date(2000 + yy, mm, 1) > new Date();
+    if (n.length < 13 || !luhn(n)) return toast("Numero della carta non valido", 1);
+    if (!expOk) return toast("Scadenza della carta non valida", 1);
+    if (cvc.length < 3) return toast("CVC non valido", 1);
+    card = { card_brand: cardBrand(n), card_last4: n.slice(-4) };
+  }
+  c.busy = true; render();
+  try {
+    const p = {
+      customer_name: c.customer_name.trim(), phone: c.phone.trim(), email: c.email.trim(), city: c.city, address: c.address.trim(), address_notes: c.address_notes.trim(),
+      delivery_date: c.delivery_date, payment: c.payment, ...card, notes: c.notes.trim(), coupon: S.coupon ? S.coupon.code : null,
+      pets: c.pets.filter(x => x.nome && x.nome.trim()), items: S.cart.map(l => ({ id: l.id, qty: l.qty })),
+      every_weeks: t.subOn ? S.sub.weeks : null, source: S.phoneOrder ? "telefono" : "sito"
+    };
+    const o = await rpc("place_order", { p });
+    if (!S.phoneOrder) {
+      addToken("ms_orders", o.token);
+      if (o.subscription) addToken("ms_subs", o.subscription.token);
+      if (c.remember) S.me = { customer_name: p.customer_name, phone: p.phone, email: p.email, city: p.city, address: p.address, address_notes: p.address_notes, pets: p.pets };
+      else S.me = null;
+      LS.set("ms_me", S.me);
+    }
+    sessionStorage.setItem("ms_last", JSON.stringify(o));
+    S.cart = []; S.coupon = null; S.sub.on = false; S.co = null; saveCart();
+    S.products.forEach(pr => { const it = (o.items || []).find(i => i.product_id === pr.id); if (it) pr.stock -= it.qty; });
+    if (S.phoneOrder) { setPhoneOrder(false); toast(`Ordine telefonico ${o.code} inserito`); location.hash = "#/staff/giro"; return; }
+    location.hash = "#/grazie/" + o.code;
+  } catch (e) { c.busy = false; render(); toast(errMsg(e), 1); }
+}
+function setPhoneOrder(on) {
+  S.phoneOrder = on; sessionStorage.setItem("ms_phone", on ? "1" : "0"); S.co = null;
+  if (on) { S.cart = []; S.coupon = null; S.sub.on = false; saveCart(); }
+  renderPhoneBar();
+}
+function renderPhoneBar() {
+  $("#phonebar").innerHTML = S.phoneOrder ? `<div class="phonebar">📞 Stai inserendo un ordine telefonico · <button class="lnk" data-act="phoneoff">Annulla</button></div>` : "";
+}
+
+/* ----- grazie, i miei ordini ----- */
+function installHint() {
+  if (matchMedia("(display-mode: standalone)").matches) return "";
+  if (S.installEvt) return `<button class="btn btn-ghost btn-sm" data-act="install">📲 Aggiungi MicioShop alla schermata Home</button>`;
+  if (/iphone|ipad/i.test(navigator.userAgent)) return `<p class="small muted">📲 Su iPhone: tocca Condividi e poi «Aggiungi alla schermata Home» per riordinare in un tocco.</p>`;
+  return "";
+}
+function pageThanks(code) {
+  let o = null; try { o = JSON.parse(sessionStorage.getItem("ms_last") || "null"); } catch { /* niente */ }
+  if (!o || o.code !== code) return `<div class="wrap thanks"><div class="tick">✓</div><h1>Ordine ${esc(code)} ricevuto</h1><p><a class="btn btn-lilac" href="#/miei">Vedi i miei ordini</a></p></div>`;
+  const st = S.settings;
+  return `<div class="wrap" style="max-width:720px">
+    <div class="thanks"><div class="tick">✓</div><h1>Grazie, ${esc(o.customer_name.split(" ")[0])}!</h1>
+      <p class="lead muted">Ordine <b>${esc(o.code)}</b> ricevuto. Te lo portiamo <b>${fmtDate(o.delivery_date)}</b>, ${esc(st.fasciaOraria || "")}.</p></div>
+    <div class="card pad">
+      <ul style="margin:0 0 10px;padding-left:18px">${o.items.map(i => `<li>${i.qty} × ${esc(i.name)} <span class="muted">${esc(i.size || "")}</span></li>`).join("")}</ul>
+      <div class="muted small">${esc(o.address)}, ${esc(o.city)}${o.address_notes ? ` · ${esc(o.address_notes)}` : ""}</div>
+      <div style="display:flex;justify-content:space-between;margin-top:12px;font-weight:800"><span>Totale (${PAY[o.payment].toLowerCase()})</span><span>${eur(o.total)}</span></div>
+    </div>
+    ${o.subscription ? `<div class="note ok" style="margin-top:12px">↻ Abbonamento <b>${esc(o.subscription.code)}</b> attivo: le stesse cose arrivano da sole ogni ${o.subscription.every_weeks} settimane. Prossima consegna <b>${fmtDate(o.subscription.next_date)}</b>. Puoi saltarla o metterla in pausa da «I miei ordini».</div>` : ""}
+    <div class="note" style="margin-top:12px">Il giorno prima ti scriviamo su WhatsApp. Se non ci sei, scrivici nelle note dove lasciare la pappa.</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:22px 0">${installHint()}<a class="btn btn-lilac" href="#/miei">I miei ordini</a><a class="btn btn-ghost" href="#/">Torna alla home</a></div>
+  </div>`;
+}
+const TRACK = ["nuovo", "confermato", "in_consegna", "consegnato"];
+function orderCard(o) {
+  const today = todayRome(), canCancel = ["nuovo", "confermato"].includes(o.status) && o.delivery_date > today;
+  const canIssue = o.status === "consegnato" && !o.customer_dispute && o.delivered_at && (Date.now() - new Date(o.delivered_at)) < 7 * 864e5;
+  const idx = TRACK.indexOf(o.status);
+  return `<div class="card pad ord">
+    <div class="hd"><div><div class="when">${["annullato", "rimborsato"].includes(o.status) ? "Ordine " + esc(o.code) : (o.status === "consegnato" ? "Consegnato " : "Consegna ") + fmtDate(o.delivery_date)}</div>
+      <div class="muted small">${esc(o.code)} · ${esc(o.city)}${o.subscription_code ? ` · <span class="pill sub">↻ ${esc(o.subscription_code)}</span>` : ""}</div></div>
+      <span class="pill ${o.status}">${STATUS[o.status]}</span></div>
+    ${idx >= 0 ? `<div class="track" aria-hidden="true">${TRACK.map((s, i) => `<div class="${i <= idx ? "on" : ""}">${STATUS[s]}</div>`).join("")}</div>` : ""}
+    <ul>${o.items.map(i => `<li>${i.qty} × ${esc(i.name)} <span>${esc(i.size || "")}</span></li>`).join("")}</ul>
+    <div style="display:flex;justify-content:space-between;font-weight:800"><span>${PAY[o.payment]} · ${PAYST[o.payment_status]}</span><span>${eur(o.total)}</span></div>
+    ${o.status_reason ? `<div class="note bad" style="margin-top:8px">${esc(o.status_reason)}</div>` : ""}
+    ${o.customer_dispute ? `<div class="note warn" style="margin-top:8px">Hai segnalato: ${esc(o.customer_dispute)}</div>` : ""}
+    ${canCancel || canIssue ? `<div class="acts">${canCancel ? `<button class="btn btn-bad btn-sm" data-act="ocancel" data-t="${o.token}">Annulla l'ordine</button>` : ""}${canIssue ? `<button class="btn btn-ghost btn-sm" data-act="oissue" data-t="${o.token}">Segnala un problema</button>` : ""}</div>` : ""}
+  </div>`;
+}
+function subCard(s) {
+  const est = round2(s.lines.filter(l => l.available).reduce((a, l) => a + Number(l.price) * l.qty, 0) * (1 - Number(S.settings.scontoAbbonamento || 0) / 100));
+  return `<div class="card pad ord" style="border:2px solid var(--lilac)">
+    <div class="hd"><div><div class="when">↻ Ogni ${s.every_weeks} settimane</div><div class="muted small">${esc(s.code)} · ${esc(s.city)}</div></div><span class="pill ${s.status}">${SUBST[s.status]}</span></div>
+    ${s.status === "attivo" ? `<p style="margin:10px 0 0">Prossima consegna: <b>${fmtDate(s.next_date)}</b></p>` : ""}
+    ${s.last_issue ? `<div class="note warn" style="margin-top:8px">Ultimo rinnovo non riuscito: ${esc(s.last_issue)}. Ti contattiamo noi.</div>` : ""}
+    <ul>${s.lines.map(l => `<li>${l.qty} × ${esc(l.name || "Prodotto non più disponibile")} <span>${esc(l.size || "")}</span>${l.available ? "" : ` <b style="color:var(--bad)">· non disponibile</b>`}</li>`).join("")}</ul>
+    <div style="display:flex;justify-content:space-between;font-weight:800"><span>Circa, a consegna (sconto incluso)</span><span>${eur(est)}</span></div>
+    ${s.status !== "annullato" ? `<div class="acts">
+      ${s.status === "attivo" ? `<button class="btn btn-ghost btn-sm" data-act="sskip" data-t="${s.token}">Salta la prossima</button><button class="btn btn-ghost btn-sm" data-act="sdate" data-t="${s.token}">Cambia giorno</button>` : ""}
+      <button class="btn btn-ghost btn-sm" data-act="sedit" data-t="${s.token}">Prodotti e frequenza</button>
+      ${s.status === "attivo" ? `<button class="btn btn-ghost btn-sm" data-act="spause" data-t="${s.token}">Metti in pausa</button>` : `<button class="btn btn-lilac btn-sm" data-act="sresume" data-t="${s.token}">Riattiva</button>`}
+      <button class="btn btn-bad btn-sm" data-act="scancel" data-t="${s.token}">Annulla</button></div>` : `<div class="muted small" style="margin-top:8px">${esc(s.status_reason || "")}</div>`}
+  </div>`;
+}
+let MINE = { orders: [], subs: [], loaded: false };
+async function loadMine() {
+  const [o, s] = await Promise.all([
+    tokens("ms_orders").length ? rpc("my_orders", { p_tokens: tokens("ms_orders") }) : [],
+    tokens("ms_subs").length ? rpc("my_subscriptions", { p_tokens: tokens("ms_subs") }) : []
+  ]);
+  MINE = { orders: o || [], subs: s || [], loaded: true };
+}
+function pageMine() {
+  if (!MINE.loaded) { loadMine().then(render).catch(e => { MINE.loaded = true; toast(errMsg(e), 1); render(); }); return `<div class="loading"><span class="spin"></span> Carico i tuoi ordini…</div>`; }
+  const subs = MINE.subs.filter(s => s.status !== "annullato"), old = MINE.subs.filter(s => s.status === "annullato");
+  const open = MINE.orders.filter(o => !["consegnato", "annullato", "rimborsato"].includes(o.status)), done = MINE.orders.filter(o => !open.includes(o));
+  if (!MINE.orders.length && !MINE.subs.length) return `<div class="wrap empty"><div class="big">📦</div><h2>Nessun ordine su questo telefono</h2><p>Gli ordini fatti da questo telefono compaiono qui. Per un ordine fatto altrove scrivici su WhatsApp.</p><a class="btn btn-lilac" href="#/gatto">Scegli la pappa</a></div>`;
+  return `${pageHead("I miei ordini", "Salvati su questo telefono. Per qualsiasi cambio dell'ultimo minuto scrivici su WhatsApp.")}
+  <div class="wrap" style="max-width:820px;padding-bottom:30px">
+    ${subs.length ? `<h2 style="font-size:1.3rem">Abbonamenti</h2>${subs.map(subCard).join("")}` : ""}
+    ${open.length ? `<h2 style="font-size:1.3rem;margin-top:20px">In arrivo</h2>${open.map(orderCard).join("")}` : ""}
+    ${done.length ? `<h2 style="font-size:1.3rem;margin-top:20px">Ordini passati</h2>${done.map(orderCard).join("")}` : ""}
+    ${old.length ? `<details style="margin-top:14px"><summary class="muted">Abbonamenti annullati (${old.length})</summary>${old.map(subCard).join("")}</details>` : ""}
+    <p style="text-align:center;margin-top:20px">${installHint()}</p>
+  </div>`;
+}
+async function subAct(token, action, value) {
+  try { await rpc("subscription_action", { p_token: token, p_id: null, p_action: action, p_value: value ?? null }); toast("Fatto"); await loadMine(); render(); }
+  catch (e) { toast(errMsg(e), 1); }
+}
+async function subDateModal(s, onPick) {
+  const m = modal(`${mh("Scegli il giorno", `Giri di ${esc(s.city)}`)}<div id="sd" class="loading" style="padding:20px 0"><span class="spin"></span></div>`);
+  try {
+    const ds = await rpc("delivery_dates", { p_city: s.city, p_count: 8 });
+    $("#sd", m).outerHTML = `<div class="chips" style="flex-wrap:wrap">${ds.map(d => `<button class="chip date ${d === s.next_date ? "on" : ""}" data-pick="${d}"><small>${fmtDate(d, { weekday: "short" })}</small><b>${parseDate(d).getDate()}</b><small>${fmtDate(d, { month: "short" })}</small></button>`).join("")}</div>`;
+    $$("[data-pick]", m).forEach(b => b.onclick = () => { closeModal(); onPick(b.dataset.pick); });
+  } catch (e) { closeModal(); toast(errMsg(e), 1); }
+}
+function subEditModal(s, onSave) {
+  const st = S.settings, avail = S.products.filter(p => p.subscribable && p.available);
+  let lines = s.lines.filter(l => l.available).map(l => ({ id: l.id, qty: l.qty })), weeks = s.every_weeks;
+  const draw = () => {
+    m.innerHTML = `${mh("Prodotti e frequenza", esc(s.code))}
+      <div class="chips" style="margin-bottom:12px">${[2, 4, 6].map(w => `<button class="chip ${weeks === w ? "on" : ""}" data-w="${w}">ogni ${w} settimane</button>`).join("")}</div>
+      <div>${lines.map((l, i) => { const p = S.byId[l.id]; return p ? `<div class="line" style="grid-template-columns:48px 1fr auto"><span class="thumb" style="width:48px;height:48px">${art(p)}</span><div><b>${esc(p.name)}</b><span class="muted small">${esc(p.size || "")} · ${eur(p.price)}</span></div>
+        <span class="stepper"><button data-i="${i}" data-d="-1">−</button><span>${l.qty}</span><button data-i="${i}" data-d="1">+</button></span></div>` : ""; }).join("")}</div>
+      <label class="f" style="margin-top:12px"><span>Aggiungi un prodotto</span><select class="in" id="addp"><option value="">Scegli…</option>${["gatto", "cane"].map(sp => `<optgroup label="${sp === "gatto" ? "Gatto" : "Cane"}">${avail.filter(p => p.species === sp && !lines.some(l => l.id === p.id)).map(p => `<option value="${esc(p.id)}">${esc(p.name)} · ${esc(p.size || "")} · ${eur(p.price)}</option>`).join("")}</optgroup>`).join("")}</select></label>
+      <p class="small muted">Sconto abbonamento del ${esc(st.scontoAbbonamento || 0)}% già incluso a ogni consegna.</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" data-act="close" style="flex:0">Indietro</button><button class="btn btn-pri" id="savesub" style="flex:0">Salva</button></div>`;
+    $$("[data-w]", m).forEach(b => b.onclick = () => { weeks = +b.dataset.w; draw(); });
+    $$("[data-i]", m).forEach(b => b.onclick = () => { const l = lines[+b.dataset.i]; l.qty = Math.max(0, Math.min(20, l.qty + +b.dataset.d)); if (!l.qty) lines.splice(+b.dataset.i, 1); draw(); });
+    $("#addp", m).onchange = e => { if (e.target.value) { lines.push({ id: e.target.value, qty: 1 }); draw(); } };
+    $("#savesub", m).onclick = async () => { if (!lines.length) return toast("Serve almeno un prodotto", 1); closeModal(); await onSave(lines, weeks); };
+  };
+  const m = modal("", { noFocus: true }); draw();
+}
+
+function pageSubscription() {
+  const st = S.settings;
+  return `${pageHead("L'abbonamento MicioShop", `Scegli la pappa e la lettiera una volta: arrivano da sole ogni 2, 4 o 6 settimane, nel giorno del tuo comune, con lo sconto del ${esc(st.scontoAbbonamento || 0)}%.`)}
+  <div class="wrap">
+    <div class="steps" style="margin-top:6px">
+      <div class="card step"><h3>Riempi il carrello</h3><p>Cibo, lettiera, snack: per gatto e cane.</p></div>
+      <div class="card step"><h3>Spunta «abbonamento»</h3><p>Nel carrello scegli ogni quante settimane. Lo sconto vale già dal primo ordine.</p></div>
+      <div class="card step"><h3>Arriva da solo</h3><p>Due giorni prima prepariamo il tuo ordine. Il giorno prima ti avvisiamo su WhatsApp.</p></div>
+      <div class="card step"><h3>Lo gestisci tu</h3><p>Da «I miei ordini» salti, sposti il giorno, cambi prodotti o metti in pausa.</p></div>
+    </div>
+    <div class="sec" style="padding-bottom:10px"><h2>Domande frequenti</h2>
+      <div class="card pad">
+        <details open><summary><b>C'è un vincolo o un minimo di durata?</b></summary><p class="muted">No. Puoi annullare quando vuoi, anche dopo la prima consegna.</p></details>
+        <details><summary><b>Come pago?</b></summary><p class="muted">Alla consegna, in contanti o col POS, oppure con la carta.</p></details>
+        <details><summary><b>Se vado in vacanza?</b></summary><p class="muted">Metti in pausa e riattiva al rientro: la consegna riparte dal primo giro utile del tuo comune.</p></details>
+        <details><summary><b>E se il mio gatto cambia dieta?</b></summary><p class="muted">Cambi i prodotti dell'abbonamento in qualsiasi momento. Le diete veterinarie vanno scelte con il tuo veterinario.</p></details>
+        <details><summary><b>Non ci sono quando passate</b></summary><p class="muted">Scrivi nelle note dove lasciare la pappa (vicino, portineria) o scrivici su WhatsApp e spostiamo la consegna.</p></details>
+      </div>
+    </div>
+    <p style="text-align:center;margin:20px 0 34px"><button class="btn btn-lilac" data-act="startsub">Scegli i prodotti per l'abbonamento</button></p>
+  </div>`;
+}
+function pageZones() {
+  const st = S.settings, ch = (st.chiusure || []).filter(d => d >= todayRome()).slice(0, 6);
+  return `${pageHead("Dove e quando consegniamo", `Portiamo noi la pappa fino alla porta di casa, con il nostro furgone. Ogni comune ha il suo giorno, fascia ${esc(st.fasciaOraria || "")}.`)}
+  <div class="wrap" style="padding-bottom:34px">${zonesHtml()}
+    <div class="card pad" style="margin-top:16px">
+      <div class="tr" style="display:flex;justify-content:space-between;padding:6px 0"><span>Costo della consegna</span><b>${eur(st.costoConsegna)}</b></div>
+      <div style="display:flex;justify-content:space-between;padding:6px 0"><span>Consegna gratis da</span><b>${eur(st.sogliaConsegnaGratis)}</b></div>
+      <div style="display:flex;justify-content:space-between;padding:6px 0"><span>Ordine minimo</span><b>${eur(st.ordineMinimo)}</b></div>
+      <div style="display:flex;justify-content:space-between;padding:6px 0"><span>Per la consegna dal giorno dopo</span><b>entro le ${esc(st.oraLimite || 12)}</b></div>
+    </div>
+    ${ch.length ? `<p class="small muted" style="margin-top:12px">Giorni senza consegne: ${ch.map(d => fmtDate(d, { day: "numeric", month: "long" })).join(", ")}.</p>` : ""}
+    <p class="muted" style="margin-top:12px">Abiti in un comune vicino? Scrivici: stiamo allargando i giri.</p>
+  </div>`;
+}
+function pageInfo() {
+  const st = S.settings;
+  return `${pageHead("Informazioni, consegne e privacy")}
+  <div class="wrap" style="max-width:820px;padding-bottom:34px"><div class="card pad">
+    <h3>Chi siamo</h3><p>${esc(st.ragioneSociale || "MicioShop")}${st.partitaIva ? ` · P.IVA ${esc(st.partitaIva)}` : ""}. Vendiamo cibo e prodotti per gatti e cani con consegna a domicilio nei comuni indicati.</p>
+    <h3>Prezzi e pagamenti</h3><p>Tutti i prezzi sono in euro, IVA inclusa. Il totale mostrato alla conferma è quello che paghi. Puoi pagare alla consegna (contanti o POS) o con la carta.</p>
+    <h3>Consegne</h3><p>Consegniamo nel giorno fisso del tuo comune, nella fascia ${esc(st.fasciaOraria || "indicata")}. Puoi annullare un ordine fino al giorno prima della consegna da «I miei ordini». Per un problema con la consegna hai 7 giorni per segnalarlo.</p>
+    <h3>Abbonamenti</h3><p>Nessun vincolo: puoi saltare una consegna, cambiare prodotti, mettere in pausa o annullare quando vuoi.</p>
+    <h3>I tuoi dati</h3><p>Usiamo nome, telefono, indirizzo ed eventuale email solo per preparare e consegnare i tuoi ordini e per avvisarti della consegna. Non li cediamo a nessuno. Gli ordini restano registrati per gli obblighi fiscali. Per vedere, correggere o cancellare i tuoi dati scrivi a ${esc(st.email || "")}.</p>
+    <p class="small muted">Le condizioni generali di vendita complete e l'informativa privacy sono in preparazione e saranno pubblicate qui.</p>
+  </div></div>`;
+}
+function footer() {
+  const st = S.settings, wa = digits(st.whatsapp);
+  return `<div class="wrap">
+    <div><a class="brand" href="#/"><img src="img/logo.webp" alt="" width="64" height="64"><b>Micio<span>Shop</span></b></a><p class="muted" style="margin-top:10px;max-width:30em">${esc(st.slogan || "")} Recco, Santa Margherita, Rapallo, Chiavari, Lavagna e Sestri Levante.</p></div>
+    <div><b>Negozio</b><a href="#/gatto">Per il gatto</a><a href="#/cane">Per il cane</a><a href="#/abbonamento">Abbonamento</a><a href="#/consegne">Dove consegniamo</a><a href="#/miei">I miei ordini</a></div>
+    <div><b>Contatti</b>${st.telefono ? `<a href="tel:${esc(digits(st.telefono))}">📞 ${esc(st.telefono)}</a>` : ""}${wa ? `<a href="https://wa.me/${wa}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}${st.email ? `<a href="mailto:${esc(st.email)}">✉️ ${esc(st.email)}</a>` : ""}<a href="#/info">Informazioni e privacy</a><a href="#/staff">Area staff</a></div>
+    <div class="legal">© ${new Date().getFullYear()} ${esc(st.ragioneSociale || "MicioShop")}${st.partitaIva ? ` · P.IVA ${esc(st.partitaIva)}` : ""} · Prezzi IVA inclusa · www.micioshop.com</div>
+  </div>`;
+}
+
+/* ===== navigazione ===== */
+function route() { const h = location.hash.replace(/^#\/?/, ""); const [page = "", arg = ""] = h.split("/"); return { page: page || "home", arg: decodeURIComponent(arg) }; }
+async function render() {
+  const app = $("#app"), r = route();
+  const isNew = S.lastHash !== location.hash; S.lastHash = location.hash;
+  document.body.dataset.page = r.page;
+  $$("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === r.page || (r.page === "p" && S.byId[r.arg]?.species === a.dataset.nav)));
+  if (!S.ready) return;
+  if (r.page === "staff") { await window.Staff.render(r.arg, isNew); if (isNew) scrollTo(0, 0); return; }
+  if (r.page === "miei" && isNew) MINE.loaded = false;
+  if (r.page === "cassa") initCheckout();
+  const pages = { home: pageHome, gatto: () => pageShop("gatto"), cane: () => pageShop("cane"), p: () => pageProduct(r.arg), carrello: pageCart, cassa: pageCheckout,
+    grazie: () => pageThanks(r.arg), miei: pageMine, abbonamento: pageSubscription, consegne: pageZones, info: pageInfo };
+  app.innerHTML = (pages[r.page] || pageHome)();
+  if (isNew) { scrollTo(0, 0); document.title = titleFor(r); }
+}
+function titleFor(r) {
+  const t = { gatto: "Per il gatto", cane: "Per il cane", carrello: "Carrello", cassa: "Consegna e pagamento", miei: "I miei ordini", abbonamento: "Abbonamento", consegne: "Dove consegniamo", info: "Informazioni", grazie: "Ordine ricevuto" }[r.page];
+  if (r.page === "p" && S.byId[r.arg]) return S.byId[r.arg].name + " · MicioShop";
+  return t ? t + " · MicioShop" : "MicioShop · La pappa del tuo micio, portata fino in casa";
+}
+
+/* ===== azioni ===== */
+const ACT = {
+  close: closeModal,
+  add: el => { setQty(el.dataset.id, qtyOf(el.dataset.id) + 1); refreshBuy(); toast("Aggiunto al carrello 🐾"); },
+  qty: el => { setQty(el.dataset.id, qtyOf(el.dataset.id) + Number(el.dataset.d)); if (["carrello", "cassa"].includes(route().page)) render(); else refreshBuy(); },
+  cat: el => { const f = S.filt[route().page]; f.cat = el.dataset.v; f.tag = ""; render(); },
+  tag: el => { const f = S.filt[route().page]; f.tag = f.tag === el.dataset.v ? "" : el.dataset.v; render(); },
+  clearf: () => { S.filt[route().page] = { cat: "", tag: "", q: "" }; render(); },
+  subon: el => { S.sub.on = el.checked; saveCart(); render(); },
+  weeks: el => { S.sub.weeks = +el.dataset.v; saveCart(); render(); },
+  coupon: async () => {
+    const v = ($("#cpn")?.value || "").trim(); if (!v) return toast("Scrivi il codice", 1);
+    try { S.coupon = await rpc("coupon_info", { p_code: v, p_phone: S.me?.phone || null }); toast("Codice applicato"); render(); } catch (e) { toast(errMsg(e), 1); }
+  },
+  nocoupon: () => { S.coupon = null; render(); },
+  nomin: (el, e) => { e.preventDefault(); toast(`L'ordine minimo è di ${eur(S.settings.ordineMinimo)}`, 1); },
+  date: el => { S.co.delivery_date = el.dataset.v; renderDates(); },
+  petadd: () => { if (S.co.pets.length >= 6) return; S.co.pets.push({ nome: "", specie: "gatto" }); $("#pets").innerHTML = petsHtml(); $$("#pets input").at(-1).focus(); },
+  petdel: el => { S.co.pets.splice(+el.dataset.i, 1); $("#pets").innerHTML = petsHtml(); },
+  placeorder: (el, e) => { e.preventDefault(); placeOrder(); },
+  phoneoff: () => { setPhoneOrder(false); location.hash = "#/staff/giro"; },
+  startsub: () => { S.sub.on = true; saveCart(); location.hash = "#/gatto"; toast("Aggiungi i prodotti: nel carrello trovi l'abbonamento già attivo"); },
+  install: async () => { if (!S.installEvt) return; S.installEvt.prompt(); await S.installEvt.userChoice.catch(() => {}); S.installEvt = null; render(); },
+  ocancel: async el => {
+    const why = await ask("Annullare l'ordine?", { label: "Vuoi dirci perché? (facoltativo)", okText: "Sì, annulla l'ordine", danger: true });
+    if (why === null) return;
+    try { await rpc("customer_update", { p_token: el.dataset.t, p_action: "annulla", p_text: why }); toast("Ordine annullato"); await loadMine(); render(); } catch (e) { toast(errMsg(e), 1); }
+  },
+  oissue: async el => {
+    const why = await ask("Segnala un problema", { label: "Cosa non va?", placeholder: "Es. manca un sacco di lettiera", required: 5, okText: "Invia" });
+    if (!why) return;
+    try { await rpc("customer_update", { p_token: el.dataset.t, p_action: "problema", p_text: why }); toast("Grazie, ti contattiamo al più presto"); await loadMine(); render(); } catch (e) { toast(errMsg(e), 1); }
+  },
+  sskip: el => { const s = MINE.subs.find(x => x.token === el.dataset.t); if (confirm(`Saltare la consegna di ${fmtDate(s.next_date)}?`)) subAct(el.dataset.t, "salta"); },
+  sdate: el => { const s = MINE.subs.find(x => x.token === el.dataset.t); subDateModal(s, d => subAct(el.dataset.t, "data", d)); },
+  sedit: el => { const s = MINE.subs.find(x => x.token === el.dataset.t); subEditModal(s, async (lines, w) => { if (w !== s.every_weeks) await rpc("subscription_action", { p_token: s.token, p_id: null, p_action: "frequenza", p_value: String(w) }).catch(e => toast(errMsg(e), 1)); await subAct(s.token, "prodotti", JSON.stringify(lines)); }); },
+  spause: el => subAct(el.dataset.t, "pausa"),
+  sresume: el => subAct(el.dataset.t, "riattiva"),
+  scancel: async el => { const why = await ask("Annullare l'abbonamento?", { label: "Vuoi dirci perché? (facoltativo)", okText: "Sì, annulla", danger: true }); if (why !== null) subAct(el.dataset.t, "annulla", why); }
+};
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-act]"); if (!el) return;
+  const fn = ACT[el.dataset.act] || (window.Staff && window.Staff.ACT[el.dataset.act]);
+  if (!fn) return;
+  if (el.tagName === "BUTTON" || el.dataset.act === "nomin") e.preventDefault();
+  fn(el, e);
+});
+document.addEventListener("change", e => {
+  const el = e.target;
+  if (el.matches("[data-act=subon]")) return; // gestito dal click
+  if (el.dataset.co && S.co) {
+    const k = el.dataset.co;
+    S.co[k] = el.type === "checkbox" ? el.checked : el.value;
+    if (k === "city") { S.co.delivery_date = ""; if (S.dates[el.value]) { S.co.delivery_date = S.dates[el.value][0] || ""; renderDates(); } else { renderDates(); loadDates(el.value); } }
+    if (k === "payment") render();
+  }
+  if (el.dataset.pet !== undefined && S.co) S.co.pets[+el.dataset.pet][el.dataset.k] = el.value;
+});
+document.addEventListener("input", e => {
+  const el = e.target;
+  if (el.id === "q") {
+    const f = S.filt[route().page]; f.q = el.value;
+    clearTimeout(el._t); el._t = setTimeout(() => { const pos = el.selectionStart; render(); const q = $("#q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 220);
+  }
+  if (el.dataset.co && S.co && el.type !== "checkbox" && el.type !== "radio") S.co[el.dataset.co] = el.value;
+  if (el.dataset.pet !== undefined && S.co) S.co.pets[+el.dataset.pet][el.dataset.k] = el.value;
+  if (el.id === "cc") { const d = digits(el.value).slice(0, 19); el.value = d.replace(/(.{4})/g, "$1 ").trim(); S.co.card.num = el.value; }
+  if (el.id === "ccexp") { let d = digits(el.value).slice(0, 4); if (d.length > 2) d = d.slice(0, 2) + "/" + d.slice(2); el.value = d; S.co.card.exp = d; }
+  if (el.id === "cccvc") { el.value = digits(el.value).slice(0, 4); S.co.card.cvc = el.value; }
+});
+document.addEventListener("submit", e => e.preventDefault());
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.installEvt = e; });
+
+/* ===== avvio ===== */
+(async function start() {
+  updateCartBadge(); renderPhoneBar();
+  try { await loadCatalog(); }
+  catch (e) { $("#app").innerHTML = `<div class="wrap empty"><div class="big">😿</div><h2>Non riusciamo a caricare il negozio</h2><p>${esc(errMsg(e))}</p><button class="btn btn-lilac" onclick="location.reload()">Riprova</button></div>`; return; }
+  $("#foot").innerHTML = footer();
+  const wa = digits(S.settings.whatsapp); if (wa) { const a = $("#wa"); a.href = `https://wa.me/${wa}`; a.hidden = false; }
+  addEventListener("hashchange", render);
+  render();
+})();
