@@ -6,7 +6,11 @@ const SUPABASE_URL = "https://bttchebcnkbohqhiqyyf.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ0dGNoZWJjbmtib2hxaGlxeXlmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMzNTM4NjcsImV4cCI6MjEwODkyOTg2N30.tylUqCS15Gxnlmpn8n1xG65tk4zGRJ2YqKQHg6cBOBM";
 const STAFF_DOMAIN = "micioshop.app";
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { storage: window.sessionStorage, persistSession: true, autoRefreshToken: true }
+  auth: { storage: window.sessionStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+});
+/* Account dei clienti: sessione separata da quella dello staff, ricordata sul telefono */
+const sbc = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { storage: window.localStorage, storageKey: "ms-cliente", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 });
 
 /* ===== utilità ===== */
@@ -34,6 +38,7 @@ function errMsg(e) {
   return m;
 }
 async function rpc(fn, args) { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw new Error(errMsg(error)); return data; }
+async function crpc(fn, args) { const { data, error } = await sbc.rpc(fn, args || {}); if (error) throw new Error(errMsg(error)); return data; }
 function ok(r) { if (r.error) throw new Error(errMsg(r.error)); return r.data; }
 let toastT;
 function toast(msg, bad) {
@@ -71,8 +76,8 @@ const CATS = { umido: "Umido", secco: "Crocchette", dieta: "Diete veterinarie", 
 const CAT_ORDER = ["umido", "secco", "dieta", "lettiera", "snack", "accessori"];
 const STATUS = { nuovo: "Ricevuto", confermato: "Confermato", in_consegna: "In consegna", consegnato: "Consegnato", annullato: "Annullato", rimborsato: "Rimborsato" };
 const SUBST = { attivo: "Attivo", in_pausa: "In pausa", annullato: "Annullato" };
-const PAY = { carta_online: "Carta", alla_consegna: "Alla consegna" };
-const PAYST = { pagato: "Pagato", da_incassare: "Da incassare", incassato: "Incassato", rimborsato: "Rimborsato" };
+const PAY = { carta_online: "Carta", alla_consegna: "Alla consegna", link_pagamento: "Link di pagamento" };
+const PAYST = { pagato: "Pagato", da_incassare: "Da incassare", incassato: "Incassato", rimborsato: "Rimborsato", in_attesa: "In attesa di pagamento" };
 const ART = {
   umido: ["#fde8f3", "#c66be0", "#9b3fbb"], secco: ["#e6f0ff", "#0b4fb3", "#5bd8e6"], dieta: ["#e4f6ee", "#1d8a4e", "#9be0bd"],
   lettiera: ["#f3efe4", "#8a7a5c", "#e3d8bf"], snack: ["#fbfdc9", "#c66be0", "#eef500"], accessori: ["#f5eafa", "#0b4fb3", "#c66be0"]
@@ -113,7 +118,7 @@ const S = {
   cart: LS.get("ms_cart", []), sub: LS.get("ms_sub", { on: false, weeks: 4 }),
   coupon: null, me: LS.get("ms_me", null), dates: {},
   filt: { gatto: { cat: "", tag: "", q: "" }, cane: { cat: "", tag: "", q: "" } },
-  co: null, phoneOrder: sessionStorage.getItem("ms_phone") === "1", lastHash: null, installEvt: null
+  co: null, phoneOrder: sessionStorage.getItem("ms_phone") === "1", lastHash: null, installEvt: null, cust: null, custLoaded: false, recovery: false
 };
 const tokens = k => LS.get(k, []);
 const addToken = (k, t) => { const a = tokens(k); if (!a.includes(t)) { a.unshift(t); LS.set(k, a.slice(0, 60)); } };
@@ -346,25 +351,27 @@ function pageCart() {
     </div>
     <div>${summaryBox(t, `
       ${t.sub < t.min ? `<div class="note warn" style="margin-top:12px">L'ordine minimo è di ${eur(t.min)}.</div>` : ""}
-      <a class="btn btn-pri btn-block" style="margin-top:14px" href="#/cassa" ${t.sub < t.min ? `aria-disabled="true" data-act="nomin"` : ""}>Scegli giorno e consegna →</a>
+      ${shopOpen() ? `<a class="btn btn-pri btn-block" style="margin-top:14px" href="#/cassa" ${t.sub < t.min ? `aria-disabled="true" data-act="nomin"` : ""}>Scegli giorno e consegna →</a>`
+        : `<div class="note" style="margin-top:12px">🚀 <b>Siamo in fase di avvio.</b> Gli ordini apriranno a breve: lascia un recapito e ti avvisiamo noi, con lo sconto nuovo cliente del ${esc(S.settings.scontoBenvenuto || 10)}% sul primo ordine.</div>
+           <a class="btn btn-lilac btn-block" style="margin-top:12px" href="#/avvio">Avvisami e prenota lo sconto</a>`}
       <a class="btn btn-ghost btn-block" style="margin-top:8px" href="#/gatto">Continua a scegliere</a>`)}</div>
   </div></div>`;
 }
 
 /* ----- cassa ----- */
 function initCheckout() {
-  const me = S.me || {};
+  const me = S.cust ? { customer_name: S.cust.name, phone: S.cust.phone, email: S.cust.email, city: S.cust.city, address: S.cust.address, address_notes: S.cust.address_notes, pets: (S.me || {}).pets } : (S.me || {});
   if (!S.co) S.co = {
     customer_name: S.phoneOrder ? "" : me.customer_name || "", phone: S.phoneOrder ? "" : me.phone || "", email: S.phoneOrder ? "" : me.email || "",
     city: S.phoneOrder ? "" : me.city || "", address: S.phoneOrder ? "" : me.address || "", address_notes: S.phoneOrder ? "" : me.address_notes || "",
-    delivery_date: "", payment: "alla_consegna", card: { num: "", exp: "", cvc: "", name: "" },
+    delivery_date: "", payment: "link_pagamento",
     pets: S.phoneOrder ? [] : (me.pets || []), notes: "", remember: !S.phoneOrder, privacy: false, busy: false
   };
   if (S.co.city && !S.dates[S.co.city]) loadDates(S.co.city);
 }
 async function loadDates(city) {
   try {
-    S.dates[city] = await rpc("delivery_dates", { p_city: city, p_count: 6 });
+    S.dates[city] = await crpc("delivery_dates", { p_city: city, p_count: 6 });
     if (S.co && S.co.city === city && !S.dates[city].includes(S.co.delivery_date)) S.co.delivery_date = S.dates[city][0] || "";
   } catch (e) { S.dates[city] = []; toast(errMsg(e), 1); }
   if (route().page === "cassa") renderDates();
@@ -410,14 +417,10 @@ function pageCheckout() {
       </div>
       <div class="card pad block"><h2><i>4</i>Pagamento</h2>
         <div class="pay">
-          <label class="payopt ${c.payment === "alla_consegna" ? "on" : ""}"><input type="radio" name="pay" value="alla_consegna" data-co="payment" ${c.payment === "alla_consegna" ? "checked" : ""}><span><b>Alla consegna</b><span class="small muted">Contanti o carta col POS quando arriviamo</span></span></label>
-          <label class="payopt ${c.payment === "carta_online" ? "on" : ""}"><input type="radio" name="pay" value="carta_online" data-co="payment" ${c.payment === "carta_online" ? "checked" : ""}><span><b>Carta online</b><span class="small muted">Visa, Mastercard, American Express</span></span></label>
+          <label class="payopt ${c.payment === "link_pagamento" ? "on" : ""}"><input type="radio" name="pay" value="link_pagamento" data-co="payment" ${c.payment === "link_pagamento" ? "checked" : ""}><span><b>Link di pagamento</b><span class="small muted">Dopo la conferma ti mandiamo su WhatsApp o per email un link sicuro: paghi con carta, Apple Pay o Google Pay</span></span></label>
+          ${payAtDoor() ? `<label class="payopt ${c.payment === "alla_consegna" ? "on" : ""}"><input type="radio" name="pay" value="alla_consegna" data-co="payment" ${c.payment === "alla_consegna" ? "checked" : ""}><span><b>Alla consegna</b><span class="small muted">Contanti o carta col POS quando arriviamo</span></span></label>` : ""}
         </div>
-        ${c.payment === "carta_online" ? `<div style="margin-top:12px">
-          <div class="note warn" style="margin-bottom:12px">Pagamento con carta in <b>modalità di prova</b>: nessun addebito reale. Prova con 4242 4242 4242 4242.</div>
-          <label class="f"><span>Numero della carta</span><input class="in" id="cc" inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" value="${esc(c.card.num)}"></label>
-          <div class="row"><label class="f"><span>Scadenza</span><input class="in" id="ccexp" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/AA" value="${esc(c.card.exp)}"></label>
-          <label class="f"><span>CVC</span><input class="in" id="cccvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123" value="${esc(c.card.cvc)}"></label></div></div>` : ""}
+        ${S.sub.on && subPossible() ? `<p class="small muted" style="margin:10px 0 0">Per l'abbonamento funziona allo stesso modo: a ogni consegna ricevi il link per pagarla.</p>` : ""}
         <label class="f" style="margin-top:12px"><span>Note per noi (facoltative)</span><textarea class="in" data-co="notes" placeholder="Es. lasciare al vicino se non ci sono">${esc(c.notes)}</textarea></label>
         ${S.phoneOrder ? "" : `<label class="check" style="margin-bottom:10px"><input type="checkbox" data-co="remember" ${c.remember ? "checked" : ""}><span class="small">Ricorda i miei dati su questo telefono</span></label>
         <label class="check"><input type="checkbox" data-co="privacy" ${c.privacy ? "checked" : ""}><span class="small">Ho letto l'<a href="#/privacy" target="_blank">informativa privacy</a> e le <a href="#/info" target="_blank">condizioni di vendita</a></span></label>`}
@@ -429,8 +432,8 @@ function pageCheckout() {
       <a class="btn btn-ghost btn-block" style="margin-top:8px" href="#/carrello">Torna al carrello</a>`)}</div>
   </div></div>`;
 }
-function luhn(n) { let s = 0, alt = false; for (let i = n.length - 1; i >= 0; i--) { let d = +n[i]; if (alt) { d *= 2; if (d > 9) d -= 9; } s += d; alt = !alt; } return s % 10 === 0; }
-function cardBrand(n) { return /^4/.test(n) ? "Visa" : /^(5[1-5]|2[2-7])/.test(n) ? "Mastercard" : /^3[47]/.test(n) ? "American Express" : "Carta"; }
+const shopOpen = () => S.phoneOrder || S.settings.ordiniAperti !== false;
+const payAtDoor = () => S.phoneOrder || S.settings.pagamentoAllaConsegna === true;
 async function placeOrder() {
   const c = S.co, t = totals();
   if (c.busy) return;
@@ -440,25 +443,15 @@ async function placeOrder() {
   if (!c.delivery_date) return toast("Scegli il giorno di consegna", 1);
   if (!S.phoneOrder && !c.privacy) return toast("Serve il consenso per usare i dati della consegna", 1);
   if (t.sub < t.min) return toast(`L'ordine minimo è di ${eur(t.min)}`, 1);
-  let card = {};
-  if (c.payment === "carta_online") {
-    const n = digits($("#cc")?.value), exp = ($("#ccexp")?.value || "").trim(), cvc = digits($("#cccvc")?.value);
-    const [mm, yy] = exp.split("/").map(x => parseInt(x, 10));
-    const expOk = mm >= 1 && mm <= 12 && yy >= 0 && new Date(2000 + yy, mm, 1) > new Date();
-    if (n.length < 13 || !luhn(n)) return toast("Numero della carta non valido", 1);
-    if (!expOk) return toast("Scadenza della carta non valida", 1);
-    if (cvc.length < 3) return toast("CVC non valido", 1);
-    card = { card_brand: cardBrand(n), card_last4: n.slice(-4) };
-  }
   c.busy = true; render();
   try {
     const p = {
       customer_name: c.customer_name.trim(), phone: c.phone.trim(), email: c.email.trim(), city: c.city, address: c.address.trim(), address_notes: c.address_notes.trim(),
-      delivery_date: c.delivery_date, payment: c.payment, ...card, notes: c.notes.trim(), coupon: S.coupon ? S.coupon.code : null,
+      delivery_date: c.delivery_date, payment: c.payment, notes: c.notes.trim(), coupon: S.coupon ? S.coupon.code : null,
       pets: c.pets.filter(x => x.nome && x.nome.trim()), items: S.cart.map(l => ({ id: l.id, qty: l.qty })),
       every_weeks: t.subOn ? S.sub.weeks : null, source: S.phoneOrder ? "telefono" : "sito"
     };
-    const o = await rpc("place_order", { p });
+    const o = await (S.phoneOrder ? rpc : crpc)("place_order", { p });
     if (!S.phoneOrder) {
       addToken("ms_orders", o.token);
       if (o.subscription) addToken("ms_subs", o.subscription.token);
@@ -470,6 +463,7 @@ async function placeOrder() {
     S.cart = []; S.coupon = null; S.sub.on = false; S.co = null; saveCart();
     S.products.forEach(pr => { const it = (o.items || []).find(i => i.product_id === pr.id); if (it) pr.stock -= it.qty; });
     if (S.phoneOrder) { setPhoneOrder(false); toast(`Ordine telefonico ${o.code} inserito`); location.hash = "#/staff/giro"; return; }
+    if (S.cust) loadCustomer();
     location.hash = "#/grazie/" + o.code;
   } catch (e) { c.busy = false; render(); toast(errMsg(e), 1); }
 }
@@ -479,8 +473,13 @@ function setPhoneOrder(on) {
   renderPhoneBar();
 }
 function renderPhoneBar() {
-  $("#phonebar").innerHTML = S.phoneOrder ? `<div class="phonebar">📞 Stai inserendo un ordine telefonico · <button class="lnk" data-act="phoneoff">Annulla</button></div>` : "";
+  $("#phonebar").innerHTML = S.phoneOrder ? `<div class="phonebar">📞 Stai inserendo un ordine telefonico · <button class="lnk" data-act="phoneoff">Annulla</button></div>`
+    : (S.ready && !shopOpen() ? `<div class="phonebar launch">🚀 MicioShop apre a breve · <a href="#/avvio">lascia il contatto e ricevi −${esc(S.settings.scontoBenvenuto || 10)}% sul primo ordine</a></div>` : "");
 }
+const AUTH_ERR = [[/invalid login/i, "Email o password non corretti"], [/already registered|already been registered/i, "Questa email è già registrata: accedi"],
+  [/not confirmed/i, "Conferma prima la tua email: controlla la posta"], [/rate limit|too many/i, "Troppi tentativi: riprova tra qualche minuto"],
+  [/at least 6|weak|password should/i, "La password è troppo corta: almeno 8 caratteri"], [/invalid.*email|email.*invalid/i, "Email non valida"]];
+const authErr = e => { const m = errMsg(e); const hit = AUTH_ERR.find(([r]) => r.test(m)); return hit ? hit[1] : m; };
 
 /* ----- grazie, i miei ordini ----- */
 function installHint() {
@@ -502,6 +501,7 @@ function pageThanks(code) {
       <div style="display:flex;justify-content:space-between;margin-top:12px;font-weight:800"><span>Totale (${PAY[o.payment].toLowerCase()})</span><span>${eur(o.total)}</span></div>
     </div>
     ${o.subscription ? `<div class="note ok" style="margin-top:12px">↻ Abbonamento <b>${esc(o.subscription.code)}</b> attivo: le stesse cose arrivano da sole ogni ${o.subscription.every_weeks} settimane. Prossima consegna <b>${fmtDate(o.subscription.next_date)}</b>. Puoi saltarla o metterla in pausa da «I miei ordini».</div>` : ""}
+    ${o.payment === "link_pagamento" ? `<div class="note warn" style="margin-top:12px">💳 <b>Pagamento:</b> a breve ti mandiamo su WhatsApp${o.email ? " e per email" : ""} il link per pagare ${eur(o.total)} con carta, Apple Pay o Google Pay. Lo trovi anche in «I miei ordini».</div>` : ""}
     <div class="note" style="margin-top:12px">Il giorno prima ti scriviamo su WhatsApp. Se non ci sei, scrivici nelle note dove lasciare la pappa.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:22px 0">${installHint()}<a class="btn btn-lilac" href="#/miei">I miei ordini</a><a class="btn btn-ghost" href="#/">Torna alla home</a></div>
   </div>`;
@@ -518,6 +518,9 @@ function orderCard(o) {
     ${idx >= 0 ? `<div class="track" aria-hidden="true">${TRACK.map((s, i) => `<div class="${i <= idx ? "on" : ""}">${STATUS[s]}</div>`).join("")}</div>` : ""}
     <ul>${o.items.map(i => `<li>${i.qty} × ${esc(i.name)} <span>${esc(i.size || "")}</span></li>`).join("")}</ul>
     <div style="display:flex;justify-content:space-between;font-weight:800"><span>${PAY[o.payment]} · ${PAYST[o.payment_status]}</span><span>${eur(o.total)}</span></div>
+    ${o.payment_status === "in_attesa" && !["annullato", "rimborsato"].includes(o.status) ? (o.pay_link
+      ? `<a class="btn btn-lilac btn-sm" style="margin-top:10px" href="${esc(o.pay_link)}" target="_blank" rel="noopener">💳 Paga ora ${eur(o.total)}</a>`
+      : `<div class="note warn small" style="margin-top:8px">Ti mandiamo a breve il link per pagare.</div>`) : ""}
     ${o.status_reason ? `<div class="note bad" style="margin-top:8px">${esc(o.status_reason)}</div>` : ""}
     ${o.customer_dispute ? `<div class="note warn" style="margin-top:8px">Hai segnalato: ${esc(o.customer_dispute)}</div>` : ""}
     ${canCancel || canIssue ? `<div class="acts">${canCancel ? `<button class="btn btn-bad btn-sm" data-act="ocancel" data-t="${o.token}">Annulla l'ordine</button>` : ""}${canIssue ? `<button class="btn btn-ghost btn-sm" data-act="oissue" data-t="${o.token}">Segnala un problema</button>` : ""}</div>` : ""}
@@ -541,8 +544,8 @@ function subCard(s) {
 let MINE = { orders: [], subs: [], loaded: false };
 async function loadMine() {
   const [o, s] = await Promise.all([
-    tokens("ms_orders").length ? rpc("my_orders", { p_tokens: tokens("ms_orders") }) : [],
-    tokens("ms_subs").length ? rpc("my_subscriptions", { p_tokens: tokens("ms_subs") }) : []
+    tokens("ms_orders").length ? crpc("my_orders", { p_tokens: tokens("ms_orders") }) : [],
+    tokens("ms_subs").length ? crpc("my_subscriptions", { p_tokens: tokens("ms_subs") }) : []
   ]);
   MINE = { orders: o || [], subs: s || [], loaded: true };
 }
@@ -561,13 +564,13 @@ function pageMine() {
   </div>`;
 }
 async function subAct(token, action, value) {
-  try { await rpc("subscription_action", { p_token: token, p_id: null, p_action: action, p_value: value ?? null }); toast("Fatto"); await loadMine(); render(); }
+  try { await crpc("subscription_action", { p_token: token, p_id: null, p_action: action, p_value: value ?? null }); toast("Fatto"); await loadMine(); render(); }
   catch (e) { toast(errMsg(e), 1); }
 }
 async function subDateModal(s, onPick) {
   const m = modal(`${mh("Scegli il giorno", `Giri di ${esc(s.city)}`)}<div id="sd" class="loading" style="padding:20px 0"><span class="spin"></span></div>`);
   try {
-    const ds = await rpc("delivery_dates", { p_city: s.city, p_count: 8 });
+    const ds = await crpc("delivery_dates", { p_city: s.city, p_count: 8 });
     $("#sd", m).outerHTML = `<div class="chips" style="flex-wrap:wrap">${ds.map(d => `<button class="chip date ${d === s.next_date ? "on" : ""}" data-pick="${d}"><small>${fmtDate(d, { weekday: "short" })}</small><b>${parseDate(d).getDate()}</b><small>${fmtDate(d, { month: "short" })}</small></button>`).join("")}</div>`;
     $$("[data-pick]", m).forEach(b => b.onclick = () => { closeModal(); onPick(b.dataset.pick); });
   } catch (e) { closeModal(); toast(errMsg(e), 1); }
@@ -658,6 +661,8 @@ function pagePrivacy() {
       <li><b>Pagamento:</b> per i pagamenti con carta conserviamo solo il circuito e le ultime 4 cifre. Il numero completo della carta non viene salvato da noi.</li>
       <li><b>Dati tecnici:</b> indirizzo IP e informazioni del browser nei registri tecnici dei fornitori che ospitano il sito e il database.</li>
       <li><b>Comunicazioni</b> che ci invii per telefono, WhatsApp o email.</li>
+      <li><b>Account cliente</b>, se ti iscrivi: email e password (la password è conservata solo in forma cifrata dal fornitore del servizio di accesso), dati di consegna e preferenze.</li>
+      <li><b>Lista d'attesa</b>, se lasci un recapito prima dell'apertura: nome, cellulare o email, comune.</li>
     </ul>
     <h2>3. Perché li trattiamo e su quale base</h2>
     <ul>
@@ -666,7 +671,12 @@ function pagePrivacy() {
       <li>Proteggere il sito, prevenire abusi e frodi, gestire eventuali contestazioni: <b>legittimo interesse</b> (art. 6.1.f).</li>
       <li>Riconoscere, in forma aggregata, quale partner (veterinario, toelettatore) ti ha dato un codice sconto: <b>legittimo interesse</b>.</li>
     </ul>
-    <p>Non usiamo i tuoi dati per pubblicità, profilazione o decisioni automatizzate. Se in futuro vorremo inviarti offerte, ti chiederemo prima un consenso specifico.</p>
+    <ul>
+      <li>Avvisarti dell'apertura del negozio e darti lo sconto di benvenuto, se lasci il recapito nella lista d'attesa: <b>richiesta dell'interessato</b> (art. 6.1.b).</li>
+      <li>Gestire il tuo account cliente: <b>esecuzione del contratto</b> (art. 6.1.b).</li>
+      <li>Mandarti promozioni e sconti, <b>solo se hai spuntato la casella</b>: <b>consenso</b> (art. 6.1.a). Puoi revocarlo in ogni momento dal tuo account o scrivendoci, senza conseguenze sugli ordini.</li>
+    </ul>
+    <p>Non facciamo profilazione né decisioni automatizzate.</p>
     <h2>4. Obbligo di fornire i dati</h2>
     <p>Nome, cellulare e indirizzo sono necessari per consegnare l'ordine: senza non possiamo accettarlo. Email, nomi degli animali e note sono facoltativi.</p>
     <h2>5. Chi può vedere i dati</h2>
@@ -683,6 +693,8 @@ function pagePrivacy() {
       <li>Ordini e documenti contabili: 10 anni, come previsto dall'art. 2220 del Codice civile.</li>
       <li>Abbonamenti: per tutta la durata e poi come gli ordini a cui si riferiscono.</li>
       <li>Segnalazioni e comunicazioni: per il tempo necessario a gestirle e fino a 2 anni dopo.</li>
+      <li>Account cliente: finché non chiedi di cancellarlo. Consenso alle promozioni: finché non lo revochi.</li>
+      <li>Lista d'attesa: fino all'apertura del negozio e comunque non oltre 24 mesi, se non diventi cliente.</li>
       <li>Dati salvati sul tuo telefono (carrello, «ricorda i miei dati»): finché non li cancelli. Vedi la <a href="#/cookie">cookie policy</a>.</li>
     </ul>
     <h2>8. I tuoi diritti</h2>
@@ -701,6 +713,7 @@ const STORAGE_ITEMS = [
   ["ms_orders, ms_subs", "Codici per mostrarti «I miei ordini» su questo telefono", "Finché li cancelli"],
   ["ms_cookie", "Ricorda che hai letto l'avviso sui cookie", "12 mesi"],
   ["ms_last, ms_phone", "Riepilogo dell'ultimo ordine (memoria della scheda)", "Fino alla chiusura della scheda"],
+  ["ms-cliente", "Accesso al tuo account cliente, se ti iscrivi", "Finché esci dall'account"],
   ["sb-…-auth-token", "Sessione di accesso, solo per lo staff nell'area riservata", "Fino alla chiusura della scheda"],
   ["Cache dell'app", "Copia di pagine e immagini per aprire il sito più in fretta", "Fino al prossimo aggiornamento"]
 ];
@@ -754,6 +767,85 @@ function footer() {
   </div>`;
 }
 
+/* ----- negozio in avvio: lista d'attesa con sconto di benvenuto ----- */
+function pageLaunch() {
+  const st = S.settings, c = S.cust || {}, me = S.me || {};
+  const done = sessionStorage.getItem("ms_waitlist");
+  if (done) return `<div class="wrap" style="max-width:640px"><div class="thanks"><div class="tick">🎉</div><h1>Sei in lista!</h1>
+    <p class="lead muted">Ti contatteremo appena MicioShop apre. Il tuo sconto nuovo cliente sul primo ordine:</p>
+    <div class="card pad" style="display:inline-block;margin:6px auto 18px"><div class="muted small">Codice</div><div style="font-family:var(--head);font-size:2rem;font-weight:600;letter-spacing:.06em">${esc(done)}</div><div class="small">−${esc(st.scontoBenvenuto || 10)}% sul primo ordine</div></div>
+    <p>${S.cust ? "" : `<a class="btn btn-lilac" href="#/account">Crea il tuo account</a> `}<a class="btn btn-ghost" href="#/gatto">Continua a guardare</a></p>
+    ${S.cust ? "" : `<p class="small muted">Con l'account sei il primo a sapere di promozioni e sconti, e ritrovi i tuoi ordini su ogni dispositivo.</p>`}</div></div>`;
+  return `${pageHead("MicioShop apre a breve 🚀", `Stiamo preparando furgone e magazzino. Lascia un recapito: ti contattiamo appena è tutto pronto, con uno sconto del ${esc(st.scontoBenvenuto || 10)}% sul tuo primo ordine.`)}
+  <div class="wrap" style="max-width:640px;padding-bottom:34px"><form class="card pad" id="wlform" novalidate>
+    <div class="row"><label class="f"><span>Nome e cognome</span><input class="in" id="wl_name" autocomplete="name" value="${esc(c.name || me.customer_name || "")}"></label>
+      <label class="f"><span>Comune</span><select class="in" id="wl_city"><option value="">Scegli…</option>${zones().map(z => `<option ${(c.city || me.city) === z.comune ? "selected" : ""}>${esc(z.comune)}</option>`).join("")}<option value="Altro">Altro comune</option></select></label></div>
+    <div class="row"><label class="f"><span>Cellulare</span><input class="in" id="wl_phone" type="tel" inputmode="tel" autocomplete="tel" value="${esc(c.phone || me.phone || "")}"></label>
+      <label class="f"><span>Email</span><input class="in" id="wl_email" type="email" autocomplete="email" value="${esc(c.email || me.email || "")}"></label></div>
+    <p class="tiny muted" style="margin:-4px 0 12px">Basta uno dei due: cellulare o email.</p>
+    <label class="check" style="margin-bottom:10px"><input type="checkbox" id="wl_promo" checked><span class="small">Voglio sapere per primo di promozioni e sconti (puoi cambiare idea quando vuoi)</span></label>
+    <label class="check" style="margin-bottom:16px"><input type="checkbox" id="wl_privacy"><span class="small">Ho letto l'<a href="#/privacy" target="_blank">informativa privacy</a> e accetto di essere contattato per l'apertura</span></label>
+    <button class="btn btn-lilac btn-block" data-act="waitlist">Avvisami e dammi lo sconto</button>
+  </form></div>`;
+}
+
+/* ----- account cliente ----- */
+async function loadCustomer() {
+  try {
+    const { data: { session } } = await sbc.auth.getSession();
+    S.cust = session ? await crpc("my_customer") : null;
+  } catch { S.cust = null; }
+  S.custLoaded = true; updateAccountLink();
+}
+function updateAccountLink() {
+  const a = $("#acclink"); if (!a) return;
+  a.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span class="acct">${S.cust ? esc(S.cust.name.split(" ")[0]) : "Accedi"}</span>`;
+}
+function pageAccount(arg) {
+  if (!S.custLoaded) { loadCustomer().then(render); return `<div class="loading"><span class="spin"></span></div>`; }
+  if (arg === "password" || S.recovery) return `${pageHead("Scegli una nuova password")}
+    <div class="wrap" style="max-width:480px;padding-bottom:34px"><form class="card pad" novalidate>
+      <label class="f"><span>Nuova password</span><input class="in" id="np1" type="password" autocomplete="new-password"><small>Almeno 8 caratteri</small></label>
+      <label class="f"><span>Ripeti la password</span><input class="in" id="np2" type="password" autocomplete="new-password"></label>
+      <button class="btn btn-pri btn-block" data-act="newpw">Salva la password</button></form></div>`;
+  if (!S.cust) {
+    const reg = arg === "iscriviti";
+    return `${pageHead(reg ? "Iscriviti a MicioShop" : "Accedi", reg ? "Con l'account ritrovi ordini e abbonamenti su ogni dispositivo, e sei il primo a sapere di promozioni e sconti." : "Bentornato! Accedi per vedere ordini, abbonamenti e i tuoi dati.")}
+    <div class="wrap" style="max-width:520px;padding-bottom:34px">
+      <div class="species"><a href="#/account" class="${!reg ? "on" : ""}">Accedi</a><a href="#/account/iscriviti" class="${reg ? "on" : ""}">Iscriviti</a></div>
+      <form class="card pad" novalidate>
+        ${reg ? `<label class="f"><span>Nome e cognome</span><input class="in" id="ac_name" autocomplete="name"></label>
+          <div class="row"><label class="f"><span>Cellulare</span><input class="in" id="ac_phone" type="tel" autocomplete="tel"></label>
+          <label class="f"><span>Comune</span><select class="in" id="ac_city"><option value="">Scegli…</option>${zones().map(z => `<option>${esc(z.comune)}</option>`).join("")}<option value="Altro">Altro comune</option></select></label></div>` : ""}
+        <label class="f"><span>Email</span><input class="in" id="ac_email" type="email" autocomplete="email"></label>
+        <label class="f"><span>Password</span><input class="in" id="ac_pw" type="password" autocomplete="${reg ? "new-password" : "current-password"}">${reg ? "<small>Almeno 8 caratteri</small>" : ""}</label>
+        ${reg ? `<label class="check" style="margin-bottom:10px"><input type="checkbox" id="ac_promo" checked><span class="small">Voglio sapere per primo di promozioni e sconti</span></label>
+          <label class="check" style="margin-bottom:16px"><input type="checkbox" id="ac_privacy"><span class="small">Ho letto l'<a href="#/privacy" target="_blank">informativa privacy</a></span></label>
+          <button class="btn btn-lilac btn-block" data-act="signup">Crea il mio account</button>`
+        : `<button class="btn btn-pri btn-block" data-act="signin">Accedi</button>
+          <p style="text-align:center;margin:14px 0 0"><button class="lnk small" data-act="forgot">Password dimenticata?</button></p>`}
+      </form></div>`;
+  }
+  const c = S.cust, st = S.settings, subs = (c.subscriptions || []).filter(x => x.status !== "annullato"), ords = c.orders || [];
+  return `${pageHead(`Ciao ${esc(c.name.split(" ")[0])}!`, esc(c.email || ""))}
+  <div class="wrap" style="max-width:820px;padding-bottom:34px">
+    ${c.welcome_code && !ords.length ? `<div class="note ok" style="margin-bottom:14px">🎁 Il tuo sconto nuovo cliente: codice <b>${esc(c.welcome_code)}</b>, −${esc(st.scontoBenvenuto || 10)}% sul primo ordine.</div>` : ""}
+    ${subs.length ? `<h2 style="font-size:1.3rem">Abbonamenti</h2>${subs.map(subCard).join("")}` : ""}
+    <h2 style="font-size:1.3rem;margin-top:10px">I tuoi ordini</h2>
+    ${ords.length ? ords.map(orderCard).join("") : `<div class="card pad muted">Nessun ordine per ora.</div>`}
+    <h2 style="font-size:1.3rem;margin-top:22px">I tuoi dati</h2>
+    <form class="card pad" novalidate>
+      <div class="row"><label class="f"><span>Nome e cognome</span><input class="in" id="me_name" value="${esc(c.name)}"></label><label class="f"><span>Cellulare</span><input class="in" id="me_phone" type="tel" value="${esc(c.phone || "")}"></label></div>
+      <div class="row"><label class="f"><span>Comune</span><select class="in" id="me_city"><option value="">Scegli…</option>${zones().map(z => `<option ${c.city === z.comune ? "selected" : ""}>${esc(z.comune)}</option>`).join("")}<option ${c.city === "Altro" ? "selected" : ""} value="Altro">Altro comune</option></select></label>
+        <label class="f"><span>Via e numero civico</span><input class="in" id="me_addr" value="${esc(c.address || "")}"></label></div>
+      <label class="f"><span>Scala, piano, citofono</span><input class="in" id="me_addn" value="${esc(c.address_notes || "")}"></label>
+      <label class="check" style="margin-bottom:14px"><input type="checkbox" id="me_promo" ${c.promo_ok ? "checked" : ""}><span class="small">Voglio sapere per primo di promozioni e sconti</span></label>
+      <div class="row" style="justify-content:space-between"><button class="btn btn-pri" data-act="mesave" style="flex:0">Salva</button><button class="btn btn-ghost" data-act="signout" style="flex:0">Esci</button></div>
+    </form>
+    <p class="small muted" style="margin-top:12px">Per cambiare email o cancellare l'account scrivi a ${esc(company().mail)}.</p>
+  </div>`;
+}
+
 /* ===== navigazione ===== */
 function route() { const h = location.hash.replace(/^#\/?/, ""); const [page = "", arg = ""] = h.split("/"); return { page: page || "home", arg: decodeURIComponent(arg) }; }
 async function render() {
@@ -764,14 +856,15 @@ async function render() {
   if (!S.ready) return;
   if (r.page === "staff") { await window.Staff.render(r.arg, isNew); if (isNew) scrollTo(0, 0); return; }
   if (r.page === "miei" && isNew) MINE.loaded = false;
+  if (r.page === "cassa" && !shopOpen()) { location.replace("#/avvio"); return; }
   if (r.page === "cassa") initCheckout();
   const pages = { home: pageHome, gatto: () => pageShop("gatto"), cane: () => pageShop("cane"), p: () => pageProduct(r.arg), carrello: pageCart, cassa: pageCheckout,
-    grazie: () => pageThanks(r.arg), miei: pageMine, abbonamento: pageSubscription, consegne: pageZones, info: pageInfo, privacy: pagePrivacy, cookie: pageCookie };
+    grazie: () => pageThanks(r.arg), miei: pageMine, avvio: pageLaunch, account: () => pageAccount(r.arg), abbonamento: pageSubscription, consegne: pageZones, info: pageInfo, privacy: pagePrivacy, cookie: pageCookie };
   app.innerHTML = (pages[r.page] || pageHome)();
   if (isNew) { scrollTo(0, 0); document.title = titleFor(r); }
 }
 function titleFor(r) {
-  const t = { gatto: "Per il gatto", cane: "Per il cane", carrello: "Carrello", cassa: "Consegna e pagamento", miei: "I miei ordini", abbonamento: "Abbonamento", consegne: "Dove consegniamo", info: "Condizioni di vendita", privacy: "Informativa privacy", cookie: "Cookie policy", grazie: "Ordine ricevuto" }[r.page];
+  const t = { gatto: "Per il gatto", cane: "Per il cane", carrello: "Carrello", cassa: "Consegna e pagamento", miei: "I miei ordini", abbonamento: "Abbonamento", consegne: "Dove consegniamo", info: "Condizioni di vendita", avvio: "Apriamo a breve", account: "Il mio account", privacy: "Informativa privacy", cookie: "Cookie policy", grazie: "Ordine ricevuto" }[r.page];
   if (r.page === "p" && S.byId[r.arg]) return S.byId[r.arg].name + " · MicioShop";
   return t ? t + " · MicioShop" : "MicioShop · La pappa del tuo micio, portata fino in casa";
 }
@@ -779,12 +872,65 @@ function titleFor(r) {
 /* ===== azioni ===== */
 const ACT = {
   close: closeModal,
+  waitlist: async (el) => {
+    const v = id => ($("#" + id)?.value || "").trim(), p = { name: v("wl_name"), phone: v("wl_phone"), email: v("wl_email"), city: v("wl_city"), promo_ok: $("#wl_promo").checked, privacy: $("#wl_privacy").checked };
+    if (!p.name) return toast("Scrivi il tuo nome", 1);
+    if (!p.phone && !p.email) return toast("Lascia il cellulare o l'email", 1);
+    if (!p.privacy) return toast("Serve il consenso per poterti contattare", 1);
+    el.disabled = true;
+    try { const r = await crpc("join_waitlist", { p }); sessionStorage.setItem("ms_waitlist", r.code); scrollTo(0, 0); render(); }
+    catch (e) { el.disabled = false; toast(errMsg(e), 1); }
+  },
+  signup: async (el) => {
+    const v = id => ($("#" + id)?.value || "").trim(), email = v("ac_email"), pw = $("#ac_pw").value;
+    if (!v("ac_name")) return toast("Scrivi nome e cognome", 1);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast("Email non valida", 1);
+    if (pw.length < 8) return toast("La password deve avere almeno 8 caratteri", 1);
+    if (!$("#ac_privacy").checked) return toast("Serve il consenso privacy", 1);
+    el.disabled = true;
+    const { data, error } = await sbc.auth.signUp({ email, password: pw, options: { emailRedirectTo: location.origin + "/",
+      data: { tipo: "cliente", name: v("ac_name"), phone: v("ac_phone"), city: v("ac_city"), promo_ok: $("#ac_promo").checked } } });
+    if (error) { el.disabled = false; return toast(authErr(error), 1); }
+    if (!data.session) { el.closest("form").innerHTML = `<div class="note ok">📧 Ti abbiamo mandato un'email a <b>${esc(email)}</b>: apri il link per confermare l'account, poi accedi.</div>`; return; }
+    await loadCustomer(); toast("Benvenuto in MicioShop! 🐾"); location.hash = "#/account"; render();
+  },
+  signin: async (el) => {
+    const email = ($("#ac_email").value || "").trim(), pw = $("#ac_pw").value;
+    if (!email || !pw) return toast("Scrivi email e password", 1);
+    el.disabled = true;
+    const { error } = await sbc.auth.signInWithPassword({ email, password: pw });
+    if (error) { el.disabled = false; return toast(authErr(error), 1); }
+    await loadCustomer(); S.co = null; render();
+  },
+  forgot: async () => {
+    const email = ($("#ac_email").value || "").trim();
+    if (!email) return toast("Scrivi prima la tua email", 1);
+    const { error } = await sbc.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/" });
+    if (error) return toast(authErr(error), 1);
+    toast("Se l'email è registrata, ti arriva un link per scegliere una nuova password");
+  },
+  newpw: async (el) => {
+    const a = $("#np1").value, b = $("#np2").value;
+    if (a.length < 8) return toast("Almeno 8 caratteri", 1);
+    if (a !== b) return toast("Le due password non coincidono", 1);
+    el.disabled = true;
+    const { error } = await sbc.auth.updateUser({ password: a });
+    if (error) { el.disabled = false; return toast(authErr(error), 1); }
+    S.recovery = false; toast("Password aggiornata"); await loadCustomer(); location.hash = "#/account";
+  },
+  mesave: async (el) => {
+    const v = id => ($("#" + id)?.value || "").trim();
+    el.disabled = true;
+    try { S.cust = await crpc("customer_save_me", { p: { name: v("me_name"), phone: v("me_phone"), city: v("me_city"), address: v("me_addr"), address_notes: v("me_addn"), promo_ok: $("#me_promo").checked } }); S.co = null; toast("Dati salvati"); render(); }
+    catch (e) { el.disabled = false; toast(errMsg(e), 1); }
+  },
+  signout: async () => { await sbc.auth.signOut(); S.cust = null; S.co = null; updateAccountLink(); location.hash = "#/"; toast("Sei uscito dal tuo account"); },
   "close-nav": () => closeModal(),
   gdpr: () => gdprPanel(),
   cookieok: () => { LS.set("ms_cookie", { at: Date.now(), v: 1 }); const b = $("#cookiebar"); if (b) b.remove(); closeModal(); },
   wipe: () => {
     if (!confirm("Cancellare carrello, dati ricordati ed elenco dei tuoi ordini da questo telefono?")) return;
-    ["ms_cart", "ms_sub", "ms_me", "ms_orders", "ms_subs", "ms_cookie"].forEach(k => { try { localStorage.removeItem(k); } catch { /* niente */ } });
+    ["ms_cart", "ms_sub", "ms_me", "ms_orders", "ms_subs", "ms_cookie", "ms-cliente"].forEach(k => { try { localStorage.removeItem(k); } catch { /* niente */ } });
     ["ms_last", "ms_phone"].forEach(k => sessionStorage.removeItem(k));
     if (window.caches) caches.keys().then(ks => ks.forEach(k => caches.delete(k)));
     S.cart = []; S.me = null; S.sub = { on: false, weeks: 4 }; S.coupon = null; MINE = { orders: [], subs: [], loaded: false }; updateCartBadge();
@@ -799,7 +945,7 @@ const ACT = {
   weeks: el => { S.sub.weeks = +el.dataset.v; saveCart(); render(); },
   coupon: async () => {
     const v = ($("#cpn")?.value || "").trim(); if (!v) return toast("Scrivi il codice", 1);
-    try { S.coupon = await rpc("coupon_info", { p_code: v, p_phone: S.me?.phone || null }); toast("Codice applicato"); render(); } catch (e) { toast(errMsg(e), 1); }
+    try { S.coupon = await crpc("coupon_info", { p_code: v, p_phone: S.me?.phone || null }); toast("Codice applicato"); render(); } catch (e) { toast(errMsg(e), 1); }
   },
   nocoupon: () => { S.coupon = null; render(); },
   nomin: (el, e) => { e.preventDefault(); toast(`L'ordine minimo è di ${eur(S.settings.ordineMinimo)}`, 1); },
@@ -813,16 +959,16 @@ const ACT = {
   ocancel: async el => {
     const why = await ask("Annullare l'ordine?", { label: "Vuoi dirci perché? (facoltativo)", okText: "Sì, annulla l'ordine", danger: true });
     if (why === null) return;
-    try { await rpc("customer_update", { p_token: el.dataset.t, p_action: "annulla", p_text: why }); toast("Ordine annullato"); await loadMine(); render(); } catch (e) { toast(errMsg(e), 1); }
+    try { await crpc("customer_update", { p_token: el.dataset.t, p_action: "annulla", p_text: why }); toast("Ordine annullato"); await loadMine(); render(); } catch (e) { toast(errMsg(e), 1); }
   },
   oissue: async el => {
     const why = await ask("Segnala un problema", { label: "Cosa non va?", placeholder: "Es. manca un sacco di lettiera", required: 5, okText: "Invia" });
     if (!why) return;
-    try { await rpc("customer_update", { p_token: el.dataset.t, p_action: "problema", p_text: why }); toast("Grazie, ti contattiamo al più presto"); await loadMine(); render(); } catch (e) { toast(errMsg(e), 1); }
+    try { await crpc("customer_update", { p_token: el.dataset.t, p_action: "problema", p_text: why }); toast("Grazie, ti contattiamo al più presto"); await loadMine(); render(); } catch (e) { toast(errMsg(e), 1); }
   },
   sskip: el => { const s = MINE.subs.find(x => x.token === el.dataset.t); if (confirm(`Saltare la consegna di ${fmtDate(s.next_date)}?`)) subAct(el.dataset.t, "salta"); },
   sdate: el => { const s = MINE.subs.find(x => x.token === el.dataset.t); subDateModal(s, d => subAct(el.dataset.t, "data", d)); },
-  sedit: el => { const s = MINE.subs.find(x => x.token === el.dataset.t); subEditModal(s, async (lines, w) => { if (w !== s.every_weeks) await rpc("subscription_action", { p_token: s.token, p_id: null, p_action: "frequenza", p_value: String(w) }).catch(e => toast(errMsg(e), 1)); await subAct(s.token, "prodotti", JSON.stringify(lines)); }); },
+  sedit: el => { const s = MINE.subs.find(x => x.token === el.dataset.t); subEditModal(s, async (lines, w) => { if (w !== s.every_weeks) await crpc("subscription_action", { p_token: s.token, p_id: null, p_action: "frequenza", p_value: String(w) }).catch(e => toast(errMsg(e), 1)); await subAct(s.token, "prodotti", JSON.stringify(lines)); }); },
   spause: el => subAct(el.dataset.t, "pausa"),
   sresume: el => subAct(el.dataset.t, "riattiva"),
   scancel: async el => { const why = await ask("Annullare l'abbonamento?", { label: "Vuoi dirci perché? (facoltativo)", okText: "Sì, annulla", danger: true }); if (why !== null) subAct(el.dataset.t, "annulla", why); }
@@ -863,9 +1009,14 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.installEvt 
 /* ===== avvio ===== */
 (async function start() {
   updateCartBadge(); renderPhoneBar();
+  sbc.auth.onAuthStateChange((ev) => {
+    if (ev === "PASSWORD_RECOVERY") { S.recovery = true; location.hash = "#/account/password"; }
+    if (ev === "SIGNED_IN" || ev === "SIGNED_OUT") setTimeout(() => loadCustomer().then(() => { if (["account", "avvio", "cassa"].includes(route().page)) render(); }), 0);
+  });
   try { await loadCatalog(); }
   catch (e) { $("#app").innerHTML = `<div class="wrap empty"><div class="big">😿</div><h2>Non riusciamo a caricare il negozio</h2><p>${esc(errMsg(e))}</p><button class="btn btn-lilac" onclick="location.reload()">Riprova</button></div>`; return; }
   $("#foot").innerHTML = footer();
+  renderPhoneBar(); loadCustomer();
   const wa = digits(S.settings.whatsapp); if (wa) { const a = $("#wa"); a.href = `https://wa.me/${wa}`; a.hidden = false; }
   addEventListener("hashchange", render);
   render();

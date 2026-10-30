@@ -5,7 +5,7 @@
 window.Staff = (() => {
   const st = { me: undefined, mfa: false, tab: null, day: null, timer: null, drivers: [], filt: { ordini: { s: "aperti", q: "" }, abbonamenti: { s: "attivo", q: "" }, magazzino: { sp: "", cat: "", low: false, q: "" } }, month: null, cache: {} };
   const ROLE = { tecnico: "Tecnico", titolare: "Titolare", autista: "Autista" };
-  const TABS_MGR = [["giro", "Giro del giorno"], ["ordini", "Ordini"], ["abbonamenti", "Abbonamenti"], ["magazzino", "Magazzino"], ["codici", "Codici partner"], ["incassi", "Incassi"], ["impostazioni", "Impostazioni"], ["account", "Account"], ["sicurezza", "Sicurezza"]];
+  const TABS_MGR = [["giro", "Giro del giorno"], ["ordini", "Ordini"], ["abbonamenti", "Abbonamenti"], ["clienti", "Clienti"], ["magazzino", "Magazzino"], ["promozioni", "Promozioni e codici"], ["incassi", "Incassi"], ["impostazioni", "Impostazioni"], ["account", "Account"], ["sicurezza", "Sicurezza"]];
   const TABS_DRV = [["giro", "Il mio giro"], ["sicurezza", "Sicurezza"]];
   const isMgr = () => st.me && ["tecnico", "titolare"].includes(st.me.role);
   const ORDER_SEL = "*, order_items(*), driver:profiles!orders_driver_id_fkey(name)";
@@ -39,7 +39,7 @@ window.Staff = (() => {
         <div><h1 style="font-size:1.6rem;margin:0">Area staff</h1><div class="muted small">${esc(st.me.name)} · ${ROLE[st.me.role]}</div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">${isMgr() ? `<button class="btn btn-lilac btn-sm" data-act="sphone">📞 Ordine telefonico</button>` : ""}<a class="btn btn-ghost btn-sm" href="#/">Negozio</a><button class="btn btn-ghost btn-sm" data-act="slogout">Esci</button></div>
       </div>
-      <nav class="stabs" aria-label="Sezioni staff">${tabs.map(([k, l]) => `<a href="#/staff/${k}" class="${k === tab ? "on" : ""}">${l}${k === "ordini" && st.cache.disputes ? `<span class="b">${st.cache.disputes}</span>` : ""}</a>`).join("")}</nav>
+      <nav class="stabs" aria-label="Sezioni staff">${tabs.map(([k, l]) => `<a href="#/staff/${k}" class="${k === tab ? "on" : ""}">${l}${k === "ordini" && st.cache.disputes ? `<span class="b">${st.cache.disputes}</span>` : ""}${k === "promozioni" && st.cache.proposals ? `<span class="b">${st.cache.proposals}</span>` : ""}</a>`).join("")}</nav>
       <div id="spane"><div class="loading"><span class="spin"></span></div></div></div>`;
   }
   async function render(tab, isNew) {
@@ -48,6 +48,8 @@ window.Staff = (() => {
     clearInterval(st.timer);
     if (!st.me) { app.innerHTML = st.mfa ? mfaView() : loginView(); return; }
     const tabs = isMgr() ? TABS_MGR : TABS_DRV;
+    if (isMgr() && isNew) { try { st.cache.promos = await rpc("promo_list"); st.cache.proposals = st.cache.promos.filter(x => x.status === "proposta").length; } catch { st.cache.proposals = 0; } }
+    if (tab === "codici") tab = "promozioni";
     if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
     st.tab = tab;
     if (isNew || !$("#spane")) app.innerHTML = shell(tabs, tab);
@@ -65,9 +67,10 @@ window.Staff = (() => {
   /* ----- ordini: pezzi riutilizzati ----- */
   const mapsUrl = o => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.address}, ${o.zip} ${o.city}`)}`;
   const waNum = p => { let d = digits(p); if (d.startsWith("00")) d = d.slice(2); if (d.length <= 10) d = "39" + d; return d; };
-  const waMsg = o => `Ciao ${o.customer_name.split(" ")[0]}, sono MicioShop 🐱 La tua consegna ${o.code} arriva ${fmtDate(o.delivery_date)}, ${S.settings.fasciaOraria || ""}. Totale ${eur(o.total)}${o.payment_status === "da_incassare" ? " da pagare alla consegna" : ""}. A presto!`;
+  const waMsg = o => `Ciao ${o.customer_name.split(" ")[0]}, sono MicioShop 🐱 La tua consegna ${o.code} arriva ${fmtDate(o.delivery_date)}, ${S.settings.fasciaOraria || ""}. Totale ${eur(o.total)}${o.payment_status === "da_incassare" ? " da pagare alla consegna" : ""}${o.payment_status === "in_attesa" && o.pay_link ? `. Puoi pagare qui: ${o.pay_link}` : ""}. A presto!`;
+  const payMsg = (o, link) => `Ciao ${o.customer_name.split(" ")[0]}, sono MicioShop 🐱 Ecco il link per pagare il tuo ordine ${o.code} di ${eur(o.total)} (consegna ${fmtDate(o.delivery_date)}): ${link} Grazie!`;
   function orderBox(o, opts = {}) {
-    const mgr = isMgr(), cash = o.payment_status === "da_incassare" && !["annullato", "rimborsato"].includes(o.status);
+    const mgr = isMgr(), live = !["annullato", "rimborsato"].includes(o.status), cash = o.payment_status === "da_incassare" && live, topay = o.payment_status === "in_attesa" && live;
     const acts = [];
     if (mgr && o.status === "nuovo") acts.push(`<button class="btn btn-sm btn-pri" data-act="ost" data-id="${o.id}" data-s="confermato">Conferma</button>`);
     if (o.status === "confermato" && (mgr || o.driver_id === st.me.id)) acts.push(`<button class="btn btn-sm btn-blue" data-act="ost" data-id="${o.id}" data-s="in_consegna">🚚 Parto</button>`);
@@ -77,9 +80,9 @@ window.Staff = (() => {
     acts.push(`<a class="btn btn-sm btn-ghost" href="tel:${esc(digits(o.phone))}">📞 Chiama</a>`);
     if (!["consegnato", "annullato", "rimborsato"].includes(o.status)) acts.push(`<a class="btn btn-sm btn-ghost" href="https://wa.me/${waNum(o.phone)}?text=${encodeURIComponent(waMsg(o))}" target="_blank" rel="noopener">💬 WhatsApp</a>`);
     if (mgr) acts.push(`<button class="btn btn-sm btn-ghost" data-act="odet" data-id="${o.id}">Dettagli</button>`);
-    return `<div class="card oc ${cash ? "cash" : ""}">
+    return `<div class="card oc ${cash || topay ? "cash" : ""}">
       <div class="t"><div><div class="who">${esc(o.customer_name)}</div><div class="code">${esc(o.code)}${opts.showDate ? ` · ${fmtDate(o.delivery_date, { weekday: "short", day: "numeric", month: "short" })}` : ""}${o.source !== "sito" ? ` · ${o.source === "abbonamento" ? "↻ abbonamento" : "📞 telefono"}` : ""}${o.driver ? ` · 🚚 ${esc(o.driver.name)}` : ""}</div></div>
-        <div style="text-align:right"><span class="pill ${o.status}">${STATUS[o.status]}</span><div style="font-weight:800;margin-top:4px">${eur(o.total)}</div><div class="tiny ${cash ? "" : "muted"}" style="${cash ? "font-weight:800;color:var(--warn)" : ""}">${cash ? "Da incassare" : PAYST[o.payment_status]}</div></div></div>
+        <div style="text-align:right"><span class="pill ${o.status}">${STATUS[o.status]}</span><div style="font-weight:800;margin-top:4px">${eur(o.total)}</div><div class="tiny ${cash || topay ? "" : "muted"}" style="${cash || topay ? "font-weight:800;color:var(--warn)" : ""}">${cash ? "Da incassare" : topay ? (o.pay_link ? "Link inviato, da pagare" : "Da pagare: manda il link") : PAYST[o.payment_status]}</div></div></div>
       <div class="addr">📍 ${esc(o.address)}, ${esc(o.city)}${o.address_notes ? ` · <b>${esc(o.address_notes)}</b>` : ""}</div>
       <div class="items">${(o.order_items || []).map(i => `${i.qty} × ${esc(i.name)} <span>(${esc(i.size || "")})</span>`).join(" · ")}</div>
       ${(o.pets || []).length ? `<div class="small">🐾 ${o.pets.map(p => esc(p.nome)).join(", ")}</div>` : ""}
@@ -112,7 +115,7 @@ window.Staff = (() => {
     const nuovi = live.filter(o => o.status === "nuovo").length;
     const cities = [...new Set(live.map(o => o.city))].sort((a, b) => zoneOrder(a) - zoneOrder(b));
     const dayZones = zones().filter(z => (z.giorni || []).includes(((parseDate(day).getDay() + 6) % 7) + 1)).map(z => z.comune);
-    return `
+    return `${mgr && st.cache.proposals ? `<div class="alertbar">🔔 ${st.cache.proposals === 1 ? "C'è 1 promozione da decidere" : `Ci sono ${st.cache.proposals} promozioni da decidere`} <a class="btn btn-lilac btn-sm" href="#/staff/promozioni">Guarda e decidi</a></div>` : ""}
       <div class="sbar">
         <div class="daypick"><button class="btn btn-ghost btn-sm" data-act="dshift" data-d="-1" aria-label="Giorno prima">←</button>
           <input class="in" type="date" id="dayin" value="${day}" aria-label="Giorno">
@@ -173,6 +176,16 @@ window.Staff = (() => {
         <tr><td><b>Totale</b> · ${PAY[o.payment]}${o.card_last4 ? ` ${esc(o.card_brand || "")} ••${esc(o.card_last4)}` : ""} · ${PAYST[o.payment_status]}</td><td class="num"><b>${eur(o.total)}</b></td></tr>
         <tr><td class="muted">Imponibile · IVA ${Number(o.vat_rate)}%</td><td class="num muted">${eur(o.taxable)} · ${eur(o.vat_amount)}</td></tr>
       </tbody></table></div>
+      ${o.payment_status === "in_attesa" && !["annullato", "rimborsato"].includes(o.status) ? `<div class="card pad" style="margin-bottom:14px;background:var(--warn-soft);border-color:#f2d9a8">
+        <b>💳 Pagamento con link</b>
+        <p class="small muted" style="margin:4px 0 10px">Crea il link di pagamento per ${eur(o.total)} (Stripe, SumUp, PayPal…), incollalo qui e mandalo al cliente. Quando arriva il pagamento, segna l'ordine come pagato.</p>
+        <label class="f"><span>Link di pagamento</span><input class="in" id="opaylink" type="url" placeholder="https://…" value="${esc(o.pay_link || "")}"></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-ghost btn-sm" data-act="opaysave" data-id="${o.id}">Salva il link</button>
+          <button class="btn btn-ghost btn-sm" data-act="opaywa" data-id="${o.id}">💬 Manda su WhatsApp</button>
+          ${o.email ? `<button class="btn btn-ghost btn-sm" data-act="opaymail" data-id="${o.id}">✉️ Manda per email</button>` : ""}
+          <button class="btn btn-ok btn-sm" data-act="opaid" data-id="${o.id}">✓ Segna come pagato</button>
+        </div></div>` : ""}
       ${open ? `<div class="row">
         <label class="f"><span>Data di consegna</span><input class="in" type="date" id="odate" value="${o.delivery_date}"></label>
         <label class="f"><span>Autista</span><select class="in" id="odrv"><option value="">Nessuno</option>${st.drivers.map(d => `<option value="${d.id}" ${o.driver_id === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label></div>
@@ -188,6 +201,7 @@ window.Staff = (() => {
       <div class="events">${ev.map(e => `<div><time>${fmtDT(e.at)}</time>${esc(e.action)}${e.to_status && e.action === "cambio stato" ? ` → ${STATUS[e.to_status] || e.to_status}` : ""} <span class="muted">· ${esc(e.actor_name || e.actor_role)}</span>${e.reason ? `<div class="muted">“${esc(e.reason)}”</div>` : ""}</div>`).join("")}</div>
       <p class="tiny muted">Il registro non si può modificare. Gli ordini non si cancellano: si annullano o si rimborsano con una motivazione.</p>`, { wide: true, noFocus: true });
     m.dataset.order = JSON.stringify({ id: o.id, delivery_date: o.delivery_date, driver_id: o.driver_id, open });
+    st.cache.order = o;
   }
 
   /* ----- abbonamenti ----- */
@@ -309,24 +323,125 @@ window.Staff = (() => {
     };
   }
 
-  /* ----- codici partner ----- */
-  async function vCodici() {
-    const [rows, used] = await Promise.all([
-      sb.from("coupons").select("*").order("created_at", { ascending: false }).then(ok),
-      sb.from("orders").select("coupon_code,total").not("coupon_code", "is", null).neq("status", "annullato").then(ok)
+  /* ----- clienti ----- */
+  const SRC = { iscrizione: "Iscritto", lista_attesa: "Lista d'attesa", ordine: "Cliente", staff: "Inserito dallo staff" };
+  async function vClienti() {
+    const f = st.filt.clienti || (st.filt.clienti = { s: "tutti", q: "" });
+    const rows = ok(await sb.from("customers").select("*").order("created_at", { ascending: false }).limit(1000));
+    st.cache.customers = rows;
+    const t = f.q.trim().toLowerCase();
+    const list = rows.filter(c => (f.s === "tutti" || (f.s === "promo" ? c.promo_ok : f.s === "account" ? !!c.auth_id : c.source === f.s))
+      && (!t || [c.name, c.email, c.phone, c.city].join(" ").toLowerCase().includes(t)));
+    const n = k => rows.filter(k).length;
+    return `<div class="kpis">
+        <div class="card kpi"><small>Clienti in tutto</small><b>${rows.length}</b></div>
+        <div class="card kpi"><small>Con account</small><b>${n(c => c.auth_id)}</b></div>
+        <div class="card kpi"><small>In lista d'attesa</small><b>${n(c => c.source === "lista_attesa")}</b></div>
+        <div class="card kpi"><small>Accettano promozioni</small><b>${n(c => c.promo_ok)}</b></div>
+      </div>
+      <div class="sbar">
+        <div class="chips">${[["tutti", "Tutti"], ["account", "Con account"], ["lista_attesa", "Lista d'attesa"], ["promo", "Accettano promozioni"]].map(([k, l]) => `<button class="chip ${f.s === k ? "on" : ""}" data-act="cfilt" data-v="${k}">${l}</button>`).join("")}</div>
+        <label class="search" style="max-width:280px"><span class="sr">Cerca</span>${ICO.search}<input class="in" id="cq" type="search" placeholder="Nome, email, telefono, comune…" value="${esc(f.q)}"></label>
+        <button class="btn btn-ghost btn-sm" data-act="ccsv">⬇ Contatti per le promozioni (CSV)</button>
+      </div>
+      ${list.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>Nome</th><th>Contatti</th><th>Comune</th><th>Stato</th><th>Promo</th><th>Dal</th><th></th></tr></thead>
+      <tbody>${list.map(c => `<tr><td><b>${esc(c.name)}</b></td><td class="small">${c.phone ? `<a href="tel:${esc(digits(c.phone))}">${esc(c.phone)}</a><br>` : ""}${esc(c.email || "")}</td>
+        <td>${esc(c.city || "")}</td><td><span class="pill ${c.auth_id ? "attivo" : c.source === "lista_attesa" ? "nuovo" : ""}">${c.auth_id ? "Account" : SRC[c.source]}</span></td>
+        <td>${c.promo_ok ? "✓" : "—"}</td><td class="small">${fmtDate(c.created_at.slice(0, 10), { day: "numeric", month: "short", year: "2-digit" })}</td>
+        <td><button class="btn btn-ghost btn-xs" data-act="copen" data-id="${c.id}">Apri</button></td></tr>`).join("")}</tbody></table></div>`
+      : `<div class="empty"><div class="big">🐾</div><p>Nessun cliente per ora. Chi lascia il contatto nella pagina «Apriamo a breve» o si iscrive compare qui.</p></div>`}`;
+  }
+  async function customerModal(id) {
+    const c = st.cache.customers.find(x => x.id === id); if (!c) return;
+    const [ords, subs] = await Promise.all([
+      sb.from("orders").select("id,code,delivery_date,status,total,payment_status").eq("customer_id", id).order("created_at", { ascending: false }).then(ok),
+      sb.from("subscriptions").select("code,status,every_weeks,next_date").eq("customer_id", id).then(ok)
     ]);
+    const spent = ords.filter(o => o.status === "consegnato").reduce((a, o) => a + Number(o.total), 0);
+    modal(`${mh(esc(c.name), `${c.auth_id ? "Account cliente" : SRC[c.source]} · dal ${fmtDate(c.created_at.slice(0, 10), { day: "numeric", month: "long", year: "numeric" })}`)}
+      <div class="kpis" style="margin-bottom:10px"><div class="card kpi"><small>Ordini</small><b>${ords.length}</b></div><div class="card kpi"><small>Speso</small><b>${eur(spent)}</b></div><div class="card kpi"><small>Abbonamenti</small><b>${subs.filter(x => x.status !== "annullato").length}</b></div></div>
+      <div class="row"><label class="f"><span>Nome e cognome</span><input class="in" id="cu_name" value="${esc(c.name)}"></label><label class="f"><span>Cellulare</span><input class="in" id="cu_phone" value="${esc(c.phone || "")}"></label></div>
+      <div class="row"><label class="f"><span>Email</span><input class="in" id="cu_email" type="email" value="${esc(c.email || "")}" ${c.auth_id ? "disabled" : ""}>${c.auth_id ? "<small>È l'email di accesso: la cambia il cliente</small>" : ""}</label>
+        <label class="f"><span>Comune</span><input class="in" id="cu_city" value="${esc(c.city || "")}"></label></div>
+      <div class="row"><label class="f"><span>Indirizzo</span><input class="in" id="cu_addr" value="${esc(c.address || "")}"></label><label class="f"><span>Scala, piano, citofono</span><input class="in" id="cu_addn" value="${esc(c.address_notes || "")}"></label></div>
+      <label class="f"><span>Note interne (il cliente non le vede)</span><textarea class="in" id="cu_notes">${esc(c.staff_notes || "")}</textarea></label>
+      <label class="check" style="margin-bottom:12px"><input type="checkbox" id="cu_promo" ${c.promo_ok ? "checked" : ""}> Accetta promozioni e sconti <span class="small muted">(cambialo solo se te lo chiede il cliente)</span></label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+        <button class="btn btn-pri btn-sm" data-act="csave" data-id="${c.id}">Salva</button>
+        ${c.phone ? `<a class="btn btn-ghost btn-sm" href="https://wa.me/${waNum(c.phone)}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}
+        ${c.email ? `<a class="btn btn-ghost btn-sm" href="mailto:${esc(c.email)}">✉️ Email</a>` : ""}
+        ${c.auth_id && c.email ? `<button class="btn btn-ghost btn-sm" data-act="creset" data-id="${c.id}">🔑 Invia email per nuova password</button>` : ""}
+      </div>
+      ${c.welcome_code ? `<p class="small">Codice di benvenuto: <b>${esc(c.welcome_code)}</b></p>` : ""}
+      <h3>Ordini</h3>${ords.length ? `<div class="tablewrap"><table class="t"><tbody>${ords.map(o => `<tr><td><button class="lnk" data-act="odet" data-id="${o.id}">${esc(o.code)}</button></td><td>${fmtDate(o.delivery_date, { day: "numeric", month: "short" })}</td><td><span class="pill ${o.status}">${STATUS[o.status]}</span></td><td class="small">${PAYST[o.payment_status]}</td><td class="num">${eur(o.total)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted small">Nessun ordine.</p>`}
+      ${subs.length ? `<h3 style="margin-top:14px">Abbonamenti</h3><div class="small">${subs.map(x => `${esc(x.code)} · ogni ${x.every_weeks} settimane · ${SUBST[x.status]}${x.status === "attivo" ? ` · prossima ${fmtDate(x.next_date, { day: "numeric", month: "short" })}` : ""}`).join("<br>")}</div>` : ""}`, { wide: true, noFocus: true });
+  }
+
+  /* ----- promozioni: consigli, approvazione, risultati, codici partner ----- */
+  function estHtml(e, pct) {
+    if (!e || e.ordini_stimati === undefined) return "";
+    const pctLeft = Math.max(0, Math.round((e.margine_ipotizzato - pct / 100) / e.margine_ipotizzato * 100));
+    return `<div class="est">
+      <div><small>Persone raggiunte</small><b>${e.raggiunti + e.abbonati + e.lista_attesa}</b><div class="tiny muted">${e.raggiunti} promo · ${e.abbonati} abbonati · ${e.lista_attesa} in attesa</div></div>
+      <div><small>Ordini stimati</small><b>${e.ordini_stimati}</b></div>
+      <div><small>Incasso stimato</small><b>${eur(e.incasso_stimato)}</b></div>
+      <div><small>Costo dello sconto</small><b>${eur(e.costo_sconto)}</b></div>
+      <div><small>Guadagno per ordine</small><b>${eur(e.guadagno_per_ordine_dopo)}</b><div class="tiny muted">invece di ${eur(e.guadagno_per_ordine_prima)} (resta il ${pctLeft}%)</div></div>
+    </div>
+    ${e.ordini_stimati === 0 ? `<p class="tiny muted">Stima a zero perché per ora non ci sono clienti, abbonati o iscritti alla lista d'attesa: la stima si aggiorna da sola ogni giorno.</p>` : `<p class="tiny muted">Stima con scontrino medio ${eur(e.scontrino_medio)} e margine lordo ipotizzato del ${Math.round(e.margine_ipotizzato * 100)}%.</p>`}`;
+  }
+  async function vPromozioni() {
+    const y = Number(todayRome().slice(0, 4)), today = todayRome();
+    const [promos, codes, used, cal1, cal2] = await Promise.all([
+      rpc("promo_list"),
+      sb.from("coupons").select("*").order("created_at", { ascending: false }).then(ok),
+      sb.from("orders").select("coupon_code,total").not("coupon_code", "is", null).neq("status", "annullato").then(ok),
+      rpc("promo_templates", { y }), rpc("promo_templates", { y: y + 1 })
+    ]);
+    st.cache.promos = promos; st.cache.proposals = promos.filter(x => x.status === "proposta").length;
+    const cal = [...cal1, ...cal2].filter(t => t.end_date >= today).slice(0, 9);
     const use = {}; used.forEach(o => { use[o.coupon_code] = use[o.coupon_code] || { n: 0, t: 0 }; use[o.coupon_code].n++; use[o.coupon_code].t += Number(o.total); });
-    return `<div class="card pad" style="margin-bottom:14px">
-      <h3>Nuovo codice</h3><p class="small muted">Per veterinari, toelettatori, volontari delle colonie: il cliente lo scrive nel carrello. Così sai chi ti porta clienti.</p>
-      <div class="row"><label class="f"><span>Codice</span><input class="in" id="cp_code" placeholder="VET-RAPALLO" style="text-transform:uppercase"></label>
-        <label class="f" style="flex:0 1 130px"><span>Sconto %</span><input class="in" id="cp_pct" type="number" min="1" max="50" value="10"></label>
-        <label class="f"><span>Partner</span><input class="in" id="cp_partner" placeholder="Ambulatorio veterinario …"></label></div>
-      <div class="row" style="align-items:center"><label class="check"><input type="checkbox" id="cp_first" checked> Solo sul primo ordine del cliente</label>
-        <span style="flex:0"><button class="btn btn-pri" data-act="cpadd">Crea codice</button></span></div></div>
-      ${rows.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>Codice</th><th>Partner</th><th class="num">Sconto</th><th class="num">Ordini</th><th class="num">Venduto</th><th>Attivo</th></tr></thead>
-      <tbody>${rows.map(c => `<tr><td><b>${esc(c.code)}</b>${c.first_order_only ? `<div class="tiny muted">solo primo ordine</div>` : ""}</td><td>${esc(c.partner || "")}</td><td class="num">${Number(c.percent)}%</td>
+    const card = p => `<div class="card pad promo ${p.status}" style="margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><h3 style="margin:0">${esc(p.title)}</h3>
+        <div class="small muted">${fmtDate(p.start_date, { day: "numeric", month: "long" })} → ${fmtDate(p.end_date, { day: "numeric", month: "long", year: "numeric" })} · codice <b>${esc(p.code)}</b> · −${Number(p.percent)}% · ${esc(p.target || "")}</div></div>
+        <span class="pill ${p.status === "approvata" ? "attivo" : p.status === "proposta" ? "nuovo" : "annullato"}">${{ proposta: "Da decidere", approvata: "Approvata", rifiutata: "Rifiutata" }[p.status]}</span></div>
+      <p style="margin:10px 0 4px"><b>Perché:</b> ${esc(p.reason)}</p>
+      <p class="small" style="margin:0"><b>Il mio consiglio:</b> ${esc(p.advice || "")}</p>
+      ${p.status === "proposta" ? `${estHtml(p.estimate, Number(p.percent))}
+        <div class="row" style="align-items:flex-end">
+          <label class="f" style="flex:0 1 120px;margin:0"><span>Sconto %</span><input class="in" type="number" min="1" max="50" id="pp_${p.id}" value="${Number(p.percent)}"></label>
+          <label class="f" style="flex:0 1 170px;margin:0"><span>Dal</span><input class="in" type="date" id="ps_${p.id}" value="${p.start_date}"></label>
+          <label class="f" style="flex:0 1 170px;margin:0"><span>Al</span><input class="in" type="date" id="pe_${p.id}" value="${p.end_date}"></label>
+          <span style="display:flex;gap:8px;flex:1 1 220px"><button class="btn btn-ok" data-act="pok" data-id="${p.id}">✓ Approva</button><button class="btn btn-ghost" data-act="pno" data-id="${p.id}">Rifiuta</button></span>
+        </div>` : ""}
+      ${p.status === "approvata" ? `<div class="est">
+        <div><small>Ordini con il codice</small><b>${p.results.ordini}</b><div class="tiny muted">stimati ${p.estimate.ordini_stimati ?? "—"}</div></div>
+        <div><small>Incasso</small><b>${eur(p.results.incasso)}</b><div class="tiny muted">stimato ${eur(p.estimate.incasso_stimato)}</div></div>
+        <div><small>Sconti concessi</small><b>${eur(p.results.sconti)}</b></div>
+        <div><small>Clienti nuovi</small><b>${p.results.nuovi_clienti}</b></div></div>
+        <p class="tiny muted">${p.end_date < today ? "Promozione conclusa." : p.start_date > today ? "Non ancora iniziata: i risultati arrivano dal " + fmtDate(p.start_date, { day: "numeric", month: "long" }) + "." : "In corso: i numeri si aggiornano da soli."} Approvata da ${esc(p.decided_by || "")}.</p>` : ""}
+    </div>`;
+    const open = promos.filter(p => p.status === "proposta"), done = promos.filter(p => p.status !== "proposta");
+    return `${open.length ? `<div class="alertbar">🔔 ${open.length === 1 ? "C'è 1 promozione da decidere" : `Ci sono ${open.length} promozioni da decidere`}: guarda la stima e dammi l'ok.</div>` : ""}
+      <h2 style="font-size:1.3rem">Consigli da decidere</h2>
+      ${open.length ? open.map(card).join("") : `<div class="card pad muted" style="margin-bottom:12px">Nessuna proposta in sospeso. Ti propongo una promozione circa 5 settimane prima di ogni momento buono dell'anno.</div>`}
+      ${done.length ? `<h2 style="font-size:1.3rem;margin-top:18px">Promozioni decise e risultati</h2>${done.map(card).join("")}` : ""}
+      <h2 style="font-size:1.3rem;margin-top:18px">Calendario dei momenti buoni</h2>
+      <p class="small muted">Con un margine lordo intorno al 30%, sconti oltre il 15% su tutto il catalogo si mangiano metà del guadagno: meglio sconti mirati (formati scorta, nuovi abbonamenti, primo ordine) e periodi brevi.</p>
+      <div class="cal">${cal.map(t => `<div><b>${esc(t.title)}</b><span class="small muted">${fmtDate(t.start_date, { day: "numeric", month: "short" })} → ${fmtDate(t.end_date, { day: "numeric", month: "short", year: "numeric" })} · −${Number(t.percent)}%</span><div class="tiny" style="margin-top:4px">${esc(t.target)}</div></div>`).join("")}</div>
+      <h2 style="font-size:1.3rem;margin-top:22px">Codici partner e sconti</h2>
+      <div class="card pad" style="margin-bottom:14px">
+        <h3>Nuovo codice partner</h3><p class="small muted">Per veterinari, toelettatori, volontari delle colonie: il cliente lo scrive nel carrello. Così sai chi ti porta clienti.</p>
+        <div class="row"><label class="f"><span>Codice</span><input class="in" id="cp_code" placeholder="VET-RAPALLO" style="text-transform:uppercase"></label>
+          <label class="f" style="flex:0 1 130px"><span>Sconto %</span><input class="in" id="cp_pct" type="number" min="1" max="50" value="10"></label>
+          <label class="f"><span>Partner</span><input class="in" id="cp_partner" placeholder="Ambulatorio veterinario …"></label></div>
+        <div class="row" style="align-items:center"><label class="check"><input type="checkbox" id="cp_first" checked> Solo sul primo ordine del cliente</label>
+          <span style="flex:0"><button class="btn btn-pri" data-act="cpadd">Crea codice</button></span></div></div>
+      ${codes.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>Codice</th><th>Tipo</th><th>Partner o periodo</th><th class="num">Sconto</th><th class="num">Ordini</th><th class="num">Venduto</th><th>Attivo</th></tr></thead>
+      <tbody>${codes.map(c => `<tr><td><b>${esc(c.code)}</b>${c.first_order_only ? `<div class="tiny muted">solo primo ordine</div>` : ""}</td><td class="small">${{ partner: "Partner", benvenuto: "Benvenuto", promo: "Promozione" }[c.kind] || c.kind}</td>
+        <td class="small">${esc(c.partner || c.title || "")}${c.valid_from ? `<br>${fmtDate(c.valid_from, { day: "numeric", month: "short" })} → ${fmtDate(c.valid_to, { day: "numeric", month: "short" })}` : ""}</td><td class="num">${Number(c.percent)}%</td>
         <td class="num">${use[c.code]?.n || 0}</td><td class="num">${eur(use[c.code]?.t || 0)}</td>
-        <td><input type="checkbox" ${c.active ? "checked" : ""} data-cp="${esc(c.code)}" aria-label="Attivo" style="width:20px;height:20px;accent-color:var(--lilac-d)"></td></tr>`).join("")}</tbody></table></div>` : `<div class="empty"><p>Nessun codice partner per ora.</p></div>`}`;
+        <td><input type="checkbox" ${c.active ? "checked" : ""} data-cp="${esc(c.code)}" aria-label="Attivo" style="width:20px;height:20px;accent-color:var(--lilac-d)"></td></tr>`).join("")}</tbody></table></div>` : ""}`;
   }
 
   /* ----- incassi ----- */
@@ -366,7 +481,12 @@ window.Staff = (() => {
   }
   function setForm() {
     const s = SET, inp = (k, l, t = "text", h = "") => `<label class="f"><span>${l}</span><input class="in" data-set="${k}" type="${t}" ${t === "number" ? 'step="0.01"' : ""} value="${esc(s[k] ?? "")}">${h ? `<small>${h}</small>` : ""}</label>`;
-    return `<div class="card pad block"><h3>Negozio e contatti</h3>
+    const chk = (k, l, h) => `<label class="check" style="margin-bottom:10px"><input type="checkbox" data-setb="${k}" ${s[k] ? "checked" : ""}><span>${l}${h ? `<br><span class="small muted" style="font-weight:600">${h}</span>` : ""}</span></label>`;
+    return `<div class="card pad block"><h3>Apertura e pagamenti</h3>
+        ${chk("ordiniAperti", "Ordini aperti", "Spento: i clienti vedono prodotti e carrello, ma al posto della cassa trovano la pagina «Apriamo a breve» per lasciare il contatto. Lo staff può sempre inserire ordini telefonici.")}
+        ${chk("pagamentoAllaConsegna", "Accetta anche il pagamento alla consegna dal sito", "Spento: il cliente paga solo con il link che gli mandi.")}
+        <div class="row">${inp("scontoBenvenuto", "Sconto di benvenuto %", "number", "Per chi lascia il contatto o si iscrive, sul primo ordine")}${inp("codiceBenvenuto", "Codice di benvenuto", "text", "Il codice da usare nel carrello")}</div></div>
+      <div class="card pad block"><h3>Negozio e contatti</h3>
         <div class="row">${inp("negozio", "Nome")}${inp("slogan", "Slogan")}</div>
         <div class="row">${inp("telefono", "Telefono")}${inp("whatsapp", "WhatsApp", "text", "Con prefisso, es. 39 333 1234567: mostra il pulsante verde")}${inp("email", "Email", "email")}</div>
         <div class="row">${inp("ragioneSociale", "Ragione sociale")}${inp("partitaIva", "Partita IVA")}</div>
@@ -386,6 +506,7 @@ window.Staff = (() => {
       <button class="btn btn-pri" data-act="setsave">Salva le impostazioni</button>`;
   }
   function readSetForm() {
+    $$("[data-setb]").forEach(el => { SET[el.dataset.setb] = el.checked; });
     $$("[data-set]").forEach(el => { const k = el.dataset.set; SET[k] = el.type === "number" ? (el.value === "" ? null : Number(el.value)) : el.value.trim(); });
     $$("[data-zk]").forEach(el => { const z = SET.zone[+el.dataset.z]; if (el.dataset.zk === "cap") z.cap = el.value.split(",").map(x => x.trim()).filter(Boolean); else z.comune = el.value.trim(); });
     SET.zone.forEach((z, i) => { z.giorni = $$(`[data-z="${i}"][data-zd]`).filter(c => c.checked).map(c => +c.dataset.zd); });
@@ -442,7 +563,7 @@ window.Staff = (() => {
       </div></div>`;
   }
 
-  const VIEWS = { giro: vGiro, ordini: vOrdini, abbonamenti: vAbbonamenti, magazzino: vMagazzino, codici: vCodici, incassi: vIncassi, impostazioni: vImpostazioni, account: vAccount, sicurezza: vSicurezza };
+  const VIEWS = { giro: vGiro, ordini: vOrdini, abbonamenti: vAbbonamenti, clienti: vClienti, magazzino: vMagazzino, promozioni: vPromozioni, incassi: vIncassi, impostazioni: vImpostazioni, account: vAccount, sicurezza: vSicurezza };
 
   /* ----- azioni ----- */
   const ACT = {
@@ -512,6 +633,53 @@ window.Staff = (() => {
     acancel: async el => { const why = await ask("Annullare l'abbonamento?", { label: "Motivazione", okText: "Annulla abbonamento", danger: true }); if (why !== null) subStaff(el.dataset.id, "annulla", why || "Annullato dallo staff"); },
     pnew: () => productModal(null),
     pedit: el => productModal(S.byId[el.dataset.id]),
+    cfilt: el => { (st.filt.clienti = st.filt.clienti || { s: "tutti", q: "" }).s = el.dataset.v; paint(); },
+    copen: el => customerModal(el.dataset.id),
+    csave: async el => {
+      const v = id => ($("#" + id)?.value || "").trim(), c = st.cache.customers.find(x => x.id === el.dataset.id);
+      const patch = { name: v("cu_name"), phone: v("cu_phone") || null, city: v("cu_city") || null, address: v("cu_addr") || null, address_notes: v("cu_addn") || null, staff_notes: v("cu_notes") || null, promo_ok: $("#cu_promo").checked };
+      if (!c.auth_id) patch.email = v("cu_email").toLowerCase() || null;
+      if (!patch.name) return toast("Il nome non può essere vuoto", 1);
+      try { ok(await sb.from("customers").update(patch).eq("id", c.id)); toast("Cliente salvato"); closeModal(); reload(); } catch (e) { toast(/duplicate/i.test(e.message) ? "Questa email è già di un altro cliente" : errMsg(e), 1); }
+    },
+    creset: async el => {
+      const c = st.cache.customers.find(x => x.id === el.dataset.id);
+      if (!confirm(`Mandare a ${c.email} l'email per scegliere una nuova password?`)) return;
+      const { error } = await sb.auth.resetPasswordForEmail(c.email, { redirectTo: location.origin + "/" });
+      if (error) return toast(errMsg(error), 1);
+      toast("Email inviata a " + c.email);
+    },
+    ccsv: () => {
+      const rows = (st.cache.customers || []).filter(c => c.promo_ok);
+      const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const lines = [["Nome", "Email", "Cellulare", "Comune", "Stato", "Dal"].map(q).join(";"), ...rows.map(c => [c.name, c.email, c.phone, c.city, c.auth_id ? "Account" : SRC[c.source], c.created_at.slice(0, 10)].map(q).join(";"))];
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+      a.download = `micioshop-contatti-promozioni-${todayRome()}.csv`; a.click(); toast(`${rows.length} contatti esportati`);
+    },
+    pok: async el => {
+      const id = el.dataset.id, pct = Number($("#pp_" + id).value), a = $("#ps_" + id).value, b = $("#pe_" + id).value;
+      if (!confirm(`Approvi la promozione: −${pct}% dal ${fmtDate(a, { day: "numeric", month: "long" })} al ${fmtDate(b, { day: "numeric", month: "long" })}? Il codice si attiva da solo in quelle date.`)) return;
+      try { await rpc("promo_decide", { p_id: id, p_approve: true, p_percent: pct, p_start: a, p_end: b }); toast("Promozione approvata: codice creato"); reload(); } catch (e) { toast(errMsg(e), 1); }
+    },
+    pno: async el => { try { await rpc("promo_decide", { p_id: el.dataset.id, p_approve: false }); toast("Proposta rifiutata"); reload(); } catch (e) { toast(errMsg(e), 1); } },
+    opaysave: async el => {
+      const link = ($("#opaylink").value || "").trim();
+      if (link && !/^https:\/\/\S+$/.test(link)) return toast("Il link deve iniziare con https://", 1);
+      try { ok(await sb.from("orders").update({ pay_link: link || null }).eq("id", el.dataset.id)); st.cache.order.pay_link = link || null; toast("Link salvato: il cliente lo vede in «I miei ordini»"); } catch (e) { toast(errMsg(e), 1); }
+    },
+    opaywa: async el => {
+      const o = st.cache.order, link = ($("#opaylink").value || "").trim();
+      if (!/^https:\/\/\S+$/.test(link)) return toast("Incolla prima il link di pagamento", 1);
+      if (link !== o.pay_link) await ACT.opaysave(el);
+      window.open(`https://wa.me/${waNum(o.phone)}?text=${encodeURIComponent(payMsg(o, link))}`, "_blank", "noopener");
+    },
+    opaymail: async el => {
+      const o = st.cache.order, link = ($("#opaylink").value || "").trim();
+      if (!/^https:\/\/\S+$/.test(link)) return toast("Incolla prima il link di pagamento", 1);
+      if (link !== o.pay_link) await ACT.opaysave(el);
+      location.href = `mailto:${encodeURIComponent(o.email)}?subject=${encodeURIComponent("MicioShop · pagamento ordine " + o.code)}&body=${encodeURIComponent(payMsg(o, link))}`;
+    },
+    opaid: el => { const o = st.cache.order; if (confirm(`Confermi di aver ricevuto ${eur(o.total)} per l'ordine ${o.code}?`)) setOrder(el.dataset.id, { payment_status: "pagato" }, "Pagamento registrato"); },
     cpadd: async () => {
       const row = { code: $("#cp_code").value.trim().toUpperCase(), percent: Number($("#cp_pct").value), partner: $("#cp_partner").value.trim() || null, first_order_only: $("#cp_first").checked };
       if (!/^[A-Z0-9-]{3,20}$/.test(row.code)) return toast("Codice: 3-20 caratteri tra lettere, numeri e trattino", 1);
@@ -527,7 +695,11 @@ window.Staff = (() => {
       readSetForm();
       if (SET.zone.some(z => !z.comune || !z.giorni.length)) return toast("Ogni comune deve avere un nome e almeno un giorno", 1);
       el.disabled = true;
-      try { ok(await sb.from("settings").update({ data: SET }).eq("id", 1)); S.settings = JSON.parse(JSON.stringify(SET)); S.dates = {}; $("#foot").innerHTML = footer(); toast("Impostazioni salvate"); }
+      SET.codiceBenvenuto = String(SET.codiceBenvenuto || "BENVENUTO10").toUpperCase().replace(/[^A-Z0-9-]/g, "");
+      if (!(Number(SET.scontoBenvenuto) > 0 && Number(SET.scontoBenvenuto) <= 50)) { el.disabled = false; return toast("Sconto di benvenuto tra 1 e 50%", 1); }
+      try {
+        ok(await sb.from("coupons").upsert({ code: SET.codiceBenvenuto, percent: Number(SET.scontoBenvenuto), first_order_only: true, kind: "benvenuto", title: "Benvenuto", active: true }, { onConflict: "code" }));
+        ok(await sb.from("settings").update({ data: SET }).eq("id", 1)); S.settings = JSON.parse(JSON.stringify(SET)); S.dates = {}; $("#foot").innerHTML = footer(); toast("Impostazioni salvate"); }
       catch (e) { toast(errMsg(e), 1); }
       el.disabled = false;
     },
@@ -571,9 +743,9 @@ window.Staff = (() => {
     if (el.dataset.cp) { try { ok(await sb.from("coupons").update({ active: el.checked }).eq("code", el.dataset.cp)); toast(el.checked ? "Codice attivo" : "Codice disattivato"); } catch (err) { toast(errMsg(err), 1); } }
   });
   document.addEventListener("input", e => {
-    const el = e.target, map = { oq: ["ordini"], aq: ["abbonamenti"], mq: ["magazzino"] }[el.id];
+    const el = e.target, map = { oq: ["ordini"], aq: ["abbonamenti"], mq: ["magazzino"], cq: ["clienti"] }[el.id];
     if (!map) return;
-    st.filt[map[0]].q = el.value;
+    (st.filt[map[0]] = st.filt[map[0]] || { s: "tutti", q: "" }).q = el.value;
     clearTimeout(el._t); el._t = setTimeout(async () => { const pos = el.selectionStart, id = el.id; await paint(true); const n = $("#" + id); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 300);
   });
   document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "lc") ACT.smfa($("[data-act=smfa]")); });

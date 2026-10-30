@@ -20,7 +20,7 @@
 <link rel="preload" as="font" type="font/woff2" href="fonts/fredoka-latin-600-normal.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="fonts/nunito-latin-400-normal.woff2" crossorigin>
 <link rel="preload" as="image" href="img/hero-900.webp" imagesrcset="img/hero-900.webp 900w, img/hero-1600.webp 1600w" imagesizes="(max-width:900px) 100vw, 560px">
-<link rel="stylesheet" href="css/app.css?v=4">
+<link rel="stylesheet" href="css/app.css?v=5">
 </head>
 <body>
 <div id="phonebar"></div>
@@ -38,6 +38,7 @@
     </nav>
     <div class="sp"></div>
     <a class="minebtn" href="#/miei">I miei ordini</a>
+    <a class="acclink" id="acclink" href="#/account" aria-label="Il mio account"><span class="acct">Accedi</span></a>
     <a class="cartbtn" href="#/carrello" aria-label="Carrello">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14l-1.4 10.2a2 2 0 0 1-2 1.8H8.4a2 2 0 0 1-2-1.8z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
       <span class="sr">Articoli nel carrello:</span><span class="n" id="cartN">0</span>
@@ -62,8 +63,8 @@
 </a>
 
 <script src="vendor/supabase.js"></script>
-<script src="js/app.js?v=4"></script>
-<script src="js/staff.js?v=4"></script>
+<script src="js/app.js?v=5"></script>
+<script src="js/staff.js?v=5"></script>
 <script>
   if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
