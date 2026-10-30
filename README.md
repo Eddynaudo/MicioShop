@@ -3,7 +3,7 @@
 Negozio online di cibo, lettiera e snack per **gatti** (con una piccola sezione **cane**), con **consegna in casa fatta da noi col furgone** in sei comuni del Tigullio: Recco, Santa Margherita Ligure, Rapallo, Chiavari, Lavagna e Sestri Levante. Abbonamento che si rinnova da solo, giri fissi per comune, area staff per titolare e autisti.
 
 - **Sito:** https://www.micioshop.com (dominio su Register.it, pubblicato con GitHub Pages)
-- **Gestore:** Myvikon S.r.l. · P.IVA 02530810999 · Via XX Settembre 3/5, 16121 Genova · infomyvikon@gmail.com
+- **Titolare:** MBL di Pietro M. Pallavicino · P.IVA 02194410995 · Via XX Settembre 3/5, 16121 Genova · mblwebapp@gmail.com
 - **Database:** Supabase, progetto **MicioShop** (ref `bttchebcnkbohqhiqyyf`)
 - **Codice:** questo repository, sito statico senza passaggio di build
 
@@ -29,6 +29,18 @@ Stessa impostazione di Mangiare Demo: pagina statica + Supabase, regole di sicur
 Sezioni: **Giro del giorno** (consegne raggruppate per comune, lista di carico del furgone, conferma tutti, assegna il giro all'autista, link a Mappe, chiamata e messaggio WhatsApp precompilato, stampa) · **Ordini** · **Abbonamenti** · **Magazzino** (prezzo e scorta modificabili al volo, foto, «da riordinare») · **Codici partner** (veterinari, toelettatori: sconto e ordini portati) · **Incassi** (mese: totale, imponibile, IVA, carta/contanti, abbonati, comuni, prodotti più venduti, esportazione CSV per il commercialista) · **Impostazioni** (contatti, prezzi di consegna, IVA, sconto abbonamento, comuni e giorni, giorni di chiusura) · **Account** · **Sicurezza**.
 
 Pulsante **Ordine telefonico**: lo staff inserisce un ordine per chi chiama (anziani), con le stesse regole del sito.
+
+## Negozio in avvio, pagamenti, clienti e promozioni
+
+- **Ordini chiusi** (Impostazioni → Apertura e pagamenti): i clienti vedono catalogo e carrello, ma al posto della cassa trovano «Apriamo a breve», lasciano un recapito e ricevono il codice di benvenuto (BENVENUTO10, −10% sul primo ordine). Quando sei pronto, spunta «Ordini aperti».
+- **Pagamento con link**: ordini e abbonamenti nascono «in attesa di pagamento». Nell'ordine (Dettagli) incolli il link (Stripe, SumUp, PayPal), lo mandi su WhatsApp o email e, ricevuto il pagamento, premi «Segna come pagato». Il cliente vede il pulsante «Paga ora» nei suoi ordini.
+- **Account clienti**: iscrizione e accesso da «Accedi», profilo, ordini e abbonamenti su ogni dispositivo, consenso alle promozioni. Area staff → **Clienti**: schede, ordini, note, email per nuova password, CSV dei contatti che accettano promozioni.
+- **Promozioni e codici**: calendario dei momenti buoni dell'anno (Festa del gatto, stagione dei gattini, Black Friday, Natale…). Circa 5 settimane prima nasce una proposta con stima di ordini, incasso e guadagno: la approvi (anche cambiando sconto e date) e il codice si attiva da solo nel periodo, oppure la rifiuti. Dopo vedi i risultati reali. Ogni mattina alle 8:37 ricevi una notifica se c'è una proposta nuova.
+
+**Da configurare in Supabase (Authentication)** perché iscrizioni e «password dimenticata» funzionino con i clienti:
+1. **URL Configuration**: Site URL `https://www.micioshop.com`, e tra i Redirect URLs `https://www.micioshop.com/**`.
+2. **SMTP**: il servizio email predefinito di Supabase manda messaggi solo agli indirizzi del team; per i clienti serve un SMTP (per esempio Brevo o Resend) in Authentication → Emails → SMTP Settings.
+3. **Email Templates**: traduci in italiano i testi di «Confirm signup» e «Reset password».
 
 ## Come funzionano le consegne
 
