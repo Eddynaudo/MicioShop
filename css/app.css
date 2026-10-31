@@ -563,3 +563,13 @@ html[data-line=regali] .rg-aiwhy{margin:6px 0;padding:8px 10px;border-radius:10p
 html[data-line=regali] .rg-aiwhy span{color:var(--warm,#c8693a);font-weight:700}
 .rg-aibox{border:1px dashed var(--line,#ccc);border-radius:12px;padding:12px;margin-top:14px}
 .rg-aibox h3{margin:0 0 6px}
+/* idee dell'assistente */
+html[data-line=regali] .rg-req{color:var(--warm,#c8693a)}
+html[data-line=regali] .rg-ideas{display:grid;gap:14px;margin-top:14px}
+@media (min-width:760px){html[data-line=regali] .rg-ideas{grid-template-columns:1fr 1fr}}
+html[data-line=regali] .rg-idea{display:grid;grid-template-columns:96px 1fr;gap:14px;background:#fff;border:1px solid var(--line,#e3ddd2);border-radius:16px;padding:14px;align-items:start}
+html[data-line=regali] .rg-idea.on{border-color:var(--warm,#c8693a);box-shadow:0 0 0 3px color-mix(in srgb,var(--warm,#c8693a) 22%,transparent)}
+html[data-line=regali] .rg-idea-art{width:96px;height:96px;border-radius:12px;overflow:hidden}
+html[data-line=regali] .rg-idea h3{margin:0 0 4px;font-family:Fraunces,Georgia,serif;font-size:1.15rem}
+html[data-line=regali] .rg-idea p{margin:0 0 8px}
+@media (max-width:420px){html[data-line=regali] .rg-idea{grid-template-columns:1fr}html[data-line=regali] .rg-idea-art{width:100%;height:120px}}

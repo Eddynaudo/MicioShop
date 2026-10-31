@@ -44,9 +44,9 @@ window.RG = {
 window.Regali = (() => {
   const G = window.RG, ce = G.ce;
   const R = { cfg: null, cat: null, loading: null, sugg: null, view: null, track: null };
-  const D0 = () => ({ step: 1, zone: "", area: "", day: "", band: "", relation: "", age: "", rname: "", occasion: "", occ_note: "", budget: 50,
+  const D0 = () => ({ step: 1, zone: "", area: "", day: "", band: "", relation: "", age: "", rname: "", occasion: "", occ_note: "", budget: "", place: "", access: "",
     cats: [], colors: [], styles: [], avoid: [], avoid_cats: [], personal: false, prefs_note: "", wrap: "",
-    offer: null, options: [], exclude: [], story: "", storySum: "", tone: "affettuoso", card: { text: "", signature: "", source: "cliente", approved: false },
+    offer: null, options: [], exclude: [], story: "", storySum: "", tone: "affettuoso", ideas: [], idea: null, card: { text: "", signature: "", source: "cliente", approved: false },
     surprise: true, discreet: true, buyer: {}, recipient: {}, invoice: false, billing: {}, terms: false, privacy: false, marketing: false });
   let D = Object.assign(D0(), LS.get("ms_gift_draft", {}));
   const save = () => LS.set("ms_gift_draft", D);
@@ -140,7 +140,7 @@ window.Regali = (() => {
     <section class="rg-sec rg-steps-sec"><div class="wrap">
       <h2 class="rg-h2">Come funziona</h2>
       <ol class="rg-steps">
-        <li><b>Racconti il pensiero</b><span>A chi è, l'occasione (anche nessuna), il budget massimo e i suoi gusti. Bastano due minuti, senza registrarti.</span></li>
+        <li><b>Racconti il pensiero</b><span>A chi è, com'è, l'occasione e i suoi gusti. Più ci racconti, più l'idea sarà azzeccata. Bastano pochi minuti, senza registrarti.</span></li>
         <li><b>Ricevi la proposta</b><span>Fino a tre idee realizzabili in quella data, oppure una proposta su misura preparata da noi. Vedi il totale con tutto incluso.</span></li>
         <li><b>Confermi e lo portiamo</b><span>Approvi il biglietto, paghi con un link sicuro e consegniamo nella fascia scelta. Ti avvisiamo a consegna fatta.</span></li>
       </ol>
@@ -174,7 +174,7 @@ window.Regali = (() => {
   }
   const FAQ = [
     ["Posso fare un regalo senza una ricorrenza?", "Certo. «Solo perché ti penso» è una delle occasioni che puoi scegliere: niente date da indicare, nessun profilo obbligatorio."],
-    ["Posso spendere un importo preciso?", "Sì. Scegli il budget massimo: comprende regalo, confezione, servizio e consegna. Non lo alziamo mai da soli; se una proposta lo supera te lo segnaliamo chiaramente e decidi tu."],
+    ["Devo indicare quanto spendere?", "No, è facoltativo. Se hai un'idea di prezzo scrivila (regalo, confezione, servizio e consegna compresi) e ne teniamo conto; il prezzo finale lo definiamo noi in base all'idea e lo vedi nella proposta prima di pagare."],
     ["Come funziona la sorpresa?", "Se scegli «sorpresa», contattiamo chi riceve solo per accordarci sulla consegna, senza svelare il regalo. Nel pacco non mettiamo mai il prezzo: le ricevute arrivano solo a te."],
     ["Quando mi confermate?", "Se scegli un'idea con prezzo e disponibilità confermati, ti mandiamo la proposta da approvare in poche ore lavorative. Per le richieste su misura verifichiamo con il negozio partner e ti rispondiamo appena possibile, prima della scadenza utile per la data."],
     ["E se un prodotto non è disponibile?", "Non lo sostituiamo di nascosto: ti proponiamo un'alternativa con l'eventuale nuovo totale e procediamo solo se l'approvi. Se non va bene, ti rimborsiamo."],
@@ -215,8 +215,8 @@ window.Regali = (() => {
     return `${pageHead("Come funziona", "Un servizio semplice e trasparente: sai sempre che cosa compri, quanto costa e quando arriva.")}
     <div class="wrap" style="max-width:860px;padding-bottom:34px">
       <ol class="rg-steps rg-steps-lg">
-        <li><b>Raccontaci il pensiero</b><span>Comune, giorno e fascia; a chi è; l'occasione (anche nessuna); il budget massimo tutto compreso; che cosa ama e che cosa evitare. Il nome è facoltativo, non chiediamo età precisa né genere.</span></li>
-        <li><b>Scegli tra proposte vere</b><span>Ti mostriamo fino a tre idee del catalogo verificato che stanno nel budget e si possono consegnare quel giorno. Se non ce ne sono, ti diciamo perché e prepariamo noi una proposta su misura.</span></li>
+        <li><b>Raccontaci il pensiero</b><span>Comune, via, giorno e fascia; a chi è e com'è; l'occasione; se vuoi, un'idea di prezzo; che cosa ama e che cosa evitare. Non chiediamo età precisa né genere.</span></li>
+        <li><b>Scegli tra proposte vere</b><span>Ti mostriamo idee pensate per quella persona e, se ci sono, i regali già pronti nei negozi partner. Scegli quella che ti piace: la valutiamo noi e ti mandiamo la proposta con il prezzo.</span></li>
         <li><b>Personalizzi</b><span>Scrivi il biglietto (o parti da un suggerimento), lo rileggi nell'anteprima e lo approvi: stampiamo esattamente quello. Scegli la confezione con il suo prezzo indicato.</span></li>
         <li><b>Ricevi la proposta definitiva</b><span>Con contenuto, data, fascia e totale con IVA. Ha una scadenza: se qualcosa cambia ti mandiamo una nuova versione da approvare.</span></li>
         <li><b>Paghi e consegniamo</b><span>Paghi con un link sicuro. Prepariamo il regalo solo dopo il pagamento e lo consegniamo noi. Ti avvisiamo a consegna fatta.</span></li>
@@ -259,6 +259,7 @@ window.Regali = (() => {
   }
   const nav = (next = "Avanti", opts = {}) => `<div class="rg-nav">${D.step > 1 ? `<button type="button" class="btn btn-ghost" data-act="rgback">Indietro</button>` : "<span></span>"}
     <button type="button" class="btn ${opts.warm ? "btn-warm" : "btn-pri"}" data-act="${opts.act || "rgnext"}" ${opts.disabled ? "disabled" : ""}>${next}</button></div>`;
+  const PLACES = { casa: "Appartamento", condominio: "Condominio con portineria", casa_indipendente: "Casa indipendente o villa", attivita: "Attività o negozio", ufficio: "Ufficio", altro: "Altro" };
   function s1() {
     const c = R.cfg || {}, days = (c.giorni || []).filter(g => g.zone === D.zone && g.bands.some(b => b.ok));
     const z = (c.zone || []).find(x => x.comune === D.zone);
@@ -267,13 +268,15 @@ window.Regali = (() => {
       <p class="muted">Partiamo da Chiavari e Lavagna. Il giorno e la fascia ci servono per proporti solo regali che arrivano davvero in tempo.</p>
       <div class="rg-field"><span class="rg-lbl">Comune</span><div class="chips">${(c.zone || []).map(x => chip("rgzone", x.comune, D.zone === x.comune, esc(x.comune))).join("")}${chip("rgzone", "__altro", D.zone === "__altro", "Altro comune")}</div></div>
       ${D.zone === "__altro" ? `<div class="note" style="margin-top:10px">A breve consegneremo da Recco a Sestri Levante. Per altri comuni o esigenze particolari scrivici: accettiamo la richiesta e la valutiamo noi.</div>${contactBtns("Ciao, vorrei un regalo con consegna a ")}` : ""}
-      ${z ? `<label class="f"><span>Via o frazione (facoltativo)</span><input class="in" data-rg="area" value="${esc(D.area)}" maxlength="80" placeholder="Per verificare eventuali zone escluse">
-        ${(z.esclusioni || []).length ? `<small>Non consegniamo in: ${z.esclusioni.map(esc).join(", ")}</small>` : ""}</label>
+      ${z ? `<label class="f"><span>Via o frazione <b class="rg-req">*</b></span><input class="in" data-rg="area" value="${esc(D.area)}" maxlength="80" placeholder="Per esempio: Corso Garibaldi, oppure frazione Sanguineto" autocomplete="address-line1">
+        <small>Ci serve per organizzare il giro delle consegne.${(z.esclusioni || []).length ? ` Non consegniamo in: ${z.esclusioni.map(esc).join(", ")}.` : ""}</small></label>
+      <div class="rg-field"><span class="rg-lbl">Che tipo di luogo è? <b class="rg-req">*</b></span><div class="chips wrap">${Object.entries(PLACES).map(([k, l]) => chip("rgset", k, D.place === k, l, 'data-k="place"')).join("")}</div></div>
+      <label class="f"><span>Dettagli della zona e dell'ingresso</span><textarea class="in" data-rg="access" maxlength="300" rows="2" placeholder="Per esempio: cancello verde in fondo alla salita, entrata dal cortile, negozio aperto 9–13, parcheggio difficile">${esc(D.access)}</textarea><small>Entrate particolari, scale, cancelli, orari dell'attività: tutto ciò che aiuta chi consegna.</small></label>
       <div class="rg-field"><span class="rg-lbl">Giorno</span>${days.length ? `<div class="chips rg-days">${days.map(g => chip("rgday", g.day, D.day === g.day,
           `<b>${fmtDate(g.day, { day: "numeric" })}</b><small>${fmtDate(g.day, { weekday: "short", month: "short" })}</small>`, g.bands.some(b => b.ok) ? "" : "disabled")).join("")}</div>`
         : `<p class="muted">Nessun giorno disponibile nelle prossime settimane.</p>`}</div>
       ${day ? `<div class="rg-field"><span class="rg-lbl">Fascia oraria</span><div class="chips">${day.bands.map(b => chip("rgband", b.id, D.band === b.id, esc(bandLabel(b.id)) + (b.ok ? "" : " · piena"), b.ok ? "" : "disabled")).join("")}</div></div>` : ""}` : ""}
-      ${nav("Avanti", { disabled: !(z && D.day && D.band) })}`;
+      ${nav("Avanti", { disabled: !(z && D.day && D.band && D.place) })}`;
   }
   function s2() {
     return `<h1 class="rg-q">Per chi è il regalo?</h1>
@@ -283,30 +286,31 @@ window.Regali = (() => {
       ${nav("Avanti", { disabled: !D.relation })}`;
   }
   function s3() {
-    return `<h1 class="rg-q">C'è un'occasione?</h1><p class="muted">Va benissimo anche nessuna.</p>
+    return `<h1 class="rg-q">C'è un'occasione?</h1><p class="muted">Va benissimo anche «solo perché ti penso»: raccontaci il motivo.</p>
       <div class="rg-occ rg-occ-sm">${Object.entries(G.OCC).map(([k, l]) => `<button type="button" class="rg-occ-i ${D.occasion === k ? "on" : ""}" data-act="rgset" data-k="occasion" data-v="${k}" aria-pressed="${D.occasion === k}"><span>${l}</span></button>`).join("")}</div>
-      <label class="f" style="margin-top:12px"><span>Vuoi raccontarci qualcosa? (facoltativo)</span><textarea class="in" data-rg="occ_note" maxlength="300" placeholder="Per esempio: ama il mare, ha appena cambiato lavoro…">${esc(D.occ_note)}</textarea><small><span id="rg_cnt_occ">${D.occ_note.length}</span>/300</small></label>
+      <label class="f" style="margin-top:12px"><span>Raccontaci l'occasione <b class="rg-req">*</b></span><textarea class="in" data-rg="occ_note" maxlength="600" rows="3" placeholder="Per esempio: compie 40 anni, ha appena cambiato lavoro, vogliamo festeggiare il suo coraggio…">${esc(D.occ_note)}</textarea><small>Più dettagli ci dai, più l'idea sarà azzeccata · <span id="rg_cnt_occ">${D.occ_note.length}</span>/600</small></label>
       ${nav("Avanti", { disabled: !D.occasion })}`;
   }
   function s4() {
     const c = R.cfg || {}, min = (c.budgetMinCent || 2500) / 100, max = (c.budgetMaxCent || 100000) / 100;
-    const v = Number(D.budget), bad = !(v >= min && v <= max);
-    return `<h1 class="rg-q">Qual è il budget massimo?</h1>
-      <p class="rg-hint"><b>Comprende regalo, confezione, servizio e consegna.</b> Non lo superiamo mai senza dirtelo.</p>
-      <div class="chips">${[30, 50, 80, 120, 200].filter(x => x >= min && x <= max).map(x => chip("rgbud", x, v === x, x + " €")).join("")}</div>
-      <div class="rg-budget"><input type="range" min="${min}" max="${Math.min(max, 400)}" step="5" value="${Math.min(Math.max(v || min, min), Math.min(max, 400))}" data-rg="budget" aria-label="Budget">
-        <label class="rg-eur"><span class="sr">Budget in euro</span><input class="in" inputmode="decimal" data-rg="budget" value="${esc(D.budget)}"><b>€</b></label></div>
-      <p id="rg_bud_err" class="rg-err" ${bad ? "" : "hidden"}>Scegli un importo tra ${min} € e ${max} €${v > max ? ": per cifre più alte scrivici, prepariamo una proposta su misura" : ""}.</p>
+    const none = D.budget === "" || D.budget == null, v = Number(D.budget), bad = !none && !(v > 0);
+    return `<h1 class="rg-q">Avevi un'idea di prezzo?</h1>
+      <p class="rg-hint"><b>Facoltativo.</b> Il prezzo lo definiamo noi in base all'idea e lo vedi nella proposta prima di pagare: adesso non paghi nulla. Se hai una cifra in mente (regalo, confezione e consegna compresi) ne teniamo conto.</p>
+      <div class="chips">${chip("rgbud", "", none, "Nessuna idea, decidete voi")}${[30, 50, 80, 120, 200].map(x => chip("rgbud", x, !none && v === x, "circa " + x + " €")).join("")}</div>
+      <div class="rg-budget"><input type="range" min="${min}" max="${Math.min(max, 400)}" step="5" value="${Math.min(Math.max(v || 50, min), Math.min(max, 400))}" data-rg="budget" aria-label="Idea di prezzo">
+        <label class="rg-eur"><span class="sr">Idea di prezzo in euro</span><input class="in" inputmode="decimal" data-rg="budget" value="${esc(D.budget)}" placeholder="—"><b>€</b></label></div>
+      <p id="rg_bud_err" class="rg-err" ${bad ? "" : "hidden"}>Scrivi una cifra in euro, oppure scegli «Nessuna idea».</p>
       ${nav("Avanti", { disabled: bad })}`;
   }
   function s5() {
     const c = R.cfg || {};
     const cats = [...Object.entries(G.CAT), ["personalizzati", "Regali personalizzati"], ["non_so", "Non so, consigliatemi voi"]];
-    return `<h1 class="rg-q">Che cosa gli o le piace?</h1><p class="muted">Scegli quante opzioni vuoi. Nessuna è obbligatoria.</p>
-      ${G.aiOn() ? `<div class="rg-ai"><div class="rg-ai-h"><span class="rg-ai-ico" aria-hidden="true">✦</span><div><b>Raccontaci chi è</b><span class="small muted">L'assistente sceglie per te le opzioni qui sotto: poi puoi cambiarle.</span></div></div>
-        <textarea class="in" data-rg="story" maxlength="600" rows="3" placeholder="Per esempio: mia sorella, adora le piante e il rosa, non beve alcolici, stile semplice">${esc(D.story || "")}</textarea>
-        <div class="row" style="gap:8px;justify-content:flex-start;align-items:center"><button type="button" class="btn btn-ghost btn-sm" style="flex:0" data-act="rggusti">✦ Compila con l'assistente</button>${D.storySum ? `<span class="small">Ho capito: ${esc(D.storySum)}</span>` : ""}</div>
-        <small class="muted">${G.AI_NOTE}</small></div>` : ""}
+    return `<h1 class="rg-q">Chi è e che cosa gli o le piace?</h1><p class="muted">Il racconto è indispensabile; le opzioni sotto sono facoltative.</p>
+      <div class="rg-ai"><div class="rg-ai-h"><span class="rg-ai-ico" aria-hidden="true">✦</span><div><b>Raccontaci chi è <span class="rg-req">*</span></b><span class="small muted">Carattere, passioni, abitudini, cosa lo o la fa sorridere: è da qui che nascono le idee migliori.</span></div></div>
+        <textarea class="in" data-rg="story" maxlength="800" rows="4" placeholder="Per esempio: mia sorella, 35 anni, fa l'infermiera e corre sempre; adora le piante, il rosa antico e le colazioni lente la domenica; non beve alcolici">${esc(D.story || "")}</textarea>
+        <small class="muted"><span id="rg_cnt_story">${(D.story || "").length}</span>/800 · almeno una frase</small>
+        ${G.aiOn() ? `<div class="row" style="gap:8px;justify-content:flex-start;align-items:center"><button type="button" class="btn btn-ghost btn-sm" style="flex:0" data-act="rggusti">✦ Compila le preferenze con l'assistente</button>${D.storySum ? `<span class="small">Ho capito: ${esc(D.storySum)}</span>` : ""}</div>
+        <small class="muted">${G.AI_NOTE}</small>` : ""}</div>
       <div class="rg-field"><span class="rg-lbl">Tipo di regalo</span><div class="chips wrap">${cats.map(([k, l]) => chip("rgtog", k, k === "personalizzati" ? D.personal : D.cats.includes(k), l, 'data-k="cats"')).join("")}</div></div>
       <div class="rg-field"><span class="rg-lbl">Colori preferiti</span><div class="chips wrap">${Object.entries(G.COLOR).map(([k, l]) => chip("rgtog", k, D.colors.includes(k), `<i class="rg-dot c-${k}"></i>${l}`, 'data-k="colors"')).join("")}</div></div>
       <div class="rg-field"><span class="rg-lbl">Stile</span><div class="chips wrap">${Object.entries(G.STYLE).map(([k, l]) => chip("rgtog", k, D.styles.includes(k), l, 'data-k="styles"')).join("")}</div></div>
@@ -317,9 +321,11 @@ window.Regali = (() => {
       <label class="f"><span>Altro da sapere (facoltativo)</span><input class="in" data-rg="prefs_note" maxlength="300" value="${esc(D.prefs_note)}" placeholder="Per esempio: niente fiori recisi, ama le piante grasse"></label>
       ${nav("Mostrami le proposte", { warm: true })}`;
   }
-  const suggArgs = () => ({ zone: D.zone, day: D.day, band: D.band, budget_cents: Math.round(Number(D.budget) * 100), occasion: D.occasion, relation: D.relation,
+  const suggArgs = () => ({ zone: D.zone, day: D.day, band: D.band, budget_cents: D.budget === "" ? null : Math.round(Number(D.budget) * 100), occasion: D.occasion, relation: D.relation,
     prefs: { categories: D.cats, colors: D.colors, styles: D.styles, avoid: D.avoid, avoid_categories: D.avoid_cats, personalizzato: D.personal }, wrap_option_id: D.wrap || null, exclude: D.exclude });
+  const ideasKey = () => JSON.stringify([D.story, D.occ_note, D.occasion, D.relation, D.age, D.budget, D.cats, D.colors, D.styles, D.avoid, D.avoid_cats, D.personal, D.zone, D.day]);
   function s6() {
+    if (G.aiOn()) return s6ai();
     const res = R.sugg;
     if (!res) { getSugg(); return `<div class="loading"><span class="spin"></span> Cerchiamo le idee giuste…</div>`; }
     if (res.error) return `<h1 class="rg-q">Qualcosa da sistemare</h1><div class="note bad">${esc(res.error)}</div>${nav("Riprova", { act: "rgresugg" })}`;
@@ -336,7 +342,15 @@ window.Regali = (() => {
         ${nav("Continua con una proposta su misura", { warm: true, act: "rgcustom" })}`;
     }
     return `<h1 class="rg-q">Ecco ${pr.length === 1 ? "un'idea" : pr.length + " idee"} per te</h1>
-      <p class="muted">Tutte entro ${ce(Math.round(D.budget * 100))}, consegnabili il ${fmtDate(D.day, { day: "numeric", month: "long" })} nella fascia ${esc(bandLabel(D.band))}.</p>
+      ${propCards(pr, res)}
+      <div class="rg-alt"><button type="button" class="btn btn-ghost" data-act="rgstep" data-v="5">Cambia un dettaglio</button>
+        <button type="button" class="btn btn-ghost" data-act="rgmore">Mostrami alternative</button>
+        <button type="button" class="btn btn-ghost" data-act="rgcustom">Preferisco una proposta su misura</button></div>
+      <div class="rg-nav"><button type="button" class="btn btn-ghost" data-act="rgback">Indietro</button><span></span></div>`;
+  }
+  function propCards(pr, res) {
+    return `
+      <p class="muted">${D.budget !== "" ? `Tutte entro ${ce(Math.round(D.budget * 100))}, consegnabili` : "Consegnabili"} il ${fmtDate(D.day, { day: "numeric", month: "long" })} nella fascia ${esc(bandLabel(D.band))}.</p>
       ${res.ai ? `<p class="small muted">✦ Ordinate dall'assistente in base a ciò che ci hai raccontato. Prezzi, contenuti e disponibilità sono quelli confermati dai negozi.</p>` : ""}
       <div class="rg-props">${pr.map(p => {
         const o = p.offer;
@@ -351,11 +365,46 @@ window.Regali = (() => {
             <table class="rg-break">${p.breakdown.map(b => `<tr><td>${esc(b.label)}</td><td>${b.cents ? ce(b.cents) : "incluso"}</td></tr>`).join("")}<tr class="tot"><td>Totale, IVA inclusa</td><td>${ce(p.total_cents)}</td></tr></table>
             ${p.state !== "pronto" ? `<p class="small muted">Il negozio deve confermare prezzo e disponibilità: ti mandiamo la proposta definitiva prima di pagare.</p>` : ""}
             <button type="button" class="btn ${D.offer === o.id ? "btn-warm" : "btn-pri"} btn-block" data-act="rgchoose" data-id="${esc(o.id)}">${D.offer === o.id ? "Scelta ✓ · Avanti" : "Scegli"}</button></div>
-        </article>`; }).join("")}</div>
-      <div class="rg-alt"><button type="button" class="btn btn-ghost" data-act="rgstep" data-v="5">Cambia un dettaglio</button>
-        <button type="button" class="btn btn-ghost" data-act="rgmore">Mostrami alternative</button>
-        <button type="button" class="btn btn-ghost" data-act="rgcustom">Preferisco una proposta su misura</button></div>
-      <div class="rg-nav"><button type="button" class="btn btn-ghost" data-act="rgback">Indietro</button><span></span></div>`;
+        </article>`; }).join("")}</div>`;
+  }
+  function s6ai() {
+    if (!R.sugg) getSugg();
+    if ((!D.ideas.length || D.ideasKey !== ideasKey()) && !R.ideasLoading && !R.ideasErr) getIdeas();
+    const res = R.sugg || {}, pr = res.proposals || [], who = String(D.rname || "").trim().split(/\s+/)[0];
+    const ideas = R.ideasLoading && D.ideasKey !== ideasKey() ? [] : D.ideas;
+    return `<h1 class="rg-q">Idee per ${who ? esc(who) : "il tuo regalo"}</h1>
+      <p class="muted">Pensate su ciò che ci hai raccontato. Sono idee, non ancora prodotti: scegli quella che ti piace, la realizziamo noi con i negozi della zona e ti mandiamo la proposta con il prezzo prima di pagare.</p>
+      ${R.ideasErr ? `<div class="note warn">${esc(R.ideasErr)} <button type="button" class="lnk" data-act="rgidearetry">Riprova</button></div>` : ""}
+      ${R.ideasLoading ? `<div class="loading"><span class="spin"></span> L'assistente sta pensando alle idee…</div>` : ""}
+      <div class="rg-ideas">${ideas.map((x, i) => `<article class="rg-idea ${D.idea && D.idea.title === x.title ? "on" : ""}">
+        <div class="rg-idea-art">${G.art(x.category === "altro" ? "regalo" : x.category)}</div>
+        <div class="rg-body"><h3>${esc(x.title)}</h3><p>${esc(x.description)}</p>
+          ${x.why ? `<p class="rg-aiwhy"><span aria-hidden="true">✦</span> ${esc(x.why)}</p>` : ""}
+          <button type="button" class="btn ${D.idea && D.idea.title === x.title ? "btn-warm" : "btn-pri"} btn-block" data-act="rgidea" data-v="${i}">${D.idea && D.idea.title === x.title ? "Scelta ✓ · Avanti" : "Scelgo questa idea"}</button></div>
+      </article>`).join("")}</div>
+      ${ideas.length && !R.ideasLoading ? `<div class="rg-alt"><button type="button" class="btn btn-ghost" data-act="rgideamore">✦ Altre idee</button>
+        <button type="button" class="btn btn-ghost" data-act="rgstep" data-v="5">Cambia il racconto</button>
+        <button type="button" class="btn btn-ghost" data-act="rgcustom">Nessuna mi convince: decidete voi</button></div>` : ""}
+      ${pr.length ? `<h2 class="rg-h2" style="margin-top:22px">Già pronti nei negozi partner</h2><p class="muted small">Con prezzo e disponibilità confermati dal negozio.</p>${propCards(pr, res)}` : ""}
+      <p class="small muted" style="margin-top:12px">${G.AI_NOTE}</p>
+      <div class="rg-nav"><button type="button" class="btn btn-ghost" data-act="rgback">Indietro</button>${D.idea || D.offer ? `<button type="button" class="btn btn-warm" data-act="rgnext">Avanti</button>` : "<span></span>"}</div>`;
+  }
+  async function getIdeas(more) {
+    R.ideasLoading = true; R.ideasErr = null; if (route().page === "crea" && D.step === 6) render(route(), false);
+    const key = ideasKey();
+    try {
+      const r = await G.ai("idee", { occasion: D.occasion, occasion_note: D.occ_note, relation: D.relation, age: D.age, recipient_first_name: String(D.rname || "").trim().split(/\s+/)[0],
+        story: D.story, note: D.prefs_note, zone: D.zone, day: D.day, place_type: D.place, budget_cents: D.budget === "" ? null : Math.round(Number(D.budget) * 100),
+        prefs: { categories: D.cats, colors: D.colors, styles: D.styles, avoid: D.avoid, avoid_categories: D.avoid_cats, personalizzato: D.personal },
+        exclude: more ? (D.seen || []).slice(-12) : [] });
+      const keep = D.idea && D.ideasKey === key ? [D.idea] : [];
+      if (!keep.length) D.idea = null;
+      D.ideas = [...keep, ...(r.ideas || []).filter(x => !keep.some(k => k.title === x.title))].slice(0, 6);
+      D.seen = [...new Set([...(D.seen || []), ...D.ideas.map(x => x.title)])].slice(-20);
+      D.ideasKey = key; save();
+    } catch (e) { R.ideasErr = errMsg(e); }
+    R.ideasLoading = false;
+    if (route().page === "crea" && D.step === 6) render(route(), false);
   }
   async function getSugg() {
     let res = null;
@@ -431,8 +480,9 @@ window.Regali = (() => {
           ${row("Consegna", `${fmtDate(D.day)} · ${esc(bandLabel(D.band))} · ${esc(D.zone)}`)}
           ${row("Per", `${esc(D.recipient.name || D.rname || "")} · ${esc(G.REL[D.relation] || "")}`)}
           ${row("Occasione", esc(G.OCC[D.occasion] || ""))}
-          ${row("Budget massimo", ce(Math.round(D.budget * 100)) + " tutto compreso")}
-          ${row("Regalo", o ? esc(o.title) : "Proposta su misura preparata da noi")}
+          ${row("Luogo", `${esc(D.area)} · ${esc(PLACES[D.place] || "")}`)}
+          ${row("Idea di prezzo", D.budget !== "" ? "circa " + ce(Math.round(D.budget * 100)) + " tutto compreso" : "Nessuna: decidete voi")}
+          ${row("Regalo", o ? esc(o.title) : D.idea ? `Idea: <b>${esc(D.idea.title)}</b> <span class="small muted">— la realizziamo noi</span>` : "Proposta su misura preparata da noi")}
           ${opt.length ? row("Aggiunte", opt.map(x => `${esc(x.name)} (+${ce(x.price_cents)})`).join(", ")) : ""}
           ${row("Biglietto", D.card.text.trim() ? `«${esc(D.card.text.trim().slice(0, 120))}${D.card.text.length > 120 ? "…" : ""}»${D.card.signature ? " — " + esc(D.card.signature) : ""} · approvato` : "Senza biglietto")}
           ${row("Sorpresa", D.surprise ? "Sì" : "No")}
@@ -440,7 +490,7 @@ window.Regali = (() => {
         <div class="rg-totbox">${p ? `${p.breakdown.map(b => `<div><span>${esc(b.label)}</span><span>${b.cents ? ce(b.cents) : "incluso"}</span></div>`).join("")}${opt.map(x => `<div><span>${esc(x.name)}</span><span>${ce(x.price_cents)}</span></div>`).join("")}
           <div class="tot"><span>Totale, IVA inclusa</span><span>${ce(est)}</span></div>
           <p class="small">${p.state === "pronto" ? "Prezzo e disponibilità confermati oggi. Ti mandiamo la proposta da approvare con il link di pagamento: la data è garantita solo dopo il pagamento." : "Da confermare con il negozio: ti mandiamo la proposta definitiva prima di pagare."}</p>`
-          : `<div class="tot"><span>Budget massimo</span><span>${ce(Math.round(D.budget * 100))}</span></div><p class="small">Prepariamo una proposta su misura entro il budget (consegna ${ce(z.consegnaCent)} inclusa) e te la mandiamo da approvare. Non paghi nulla adesso.</p>`}</div>
+          : `<div class="tot"><span>Prezzo</span><span>lo definiamo noi</span></div><p class="small">${D.idea ? "Valutiamo l'idea con i negozi della zona" : "Prepariamo una proposta su misura"}${D.budget !== "" ? " tenendo conto della tua idea di prezzo" : ""} e ti mandiamo la proposta con il prezzo finale (consegna ${ce(z.consegnaCent)} compresa) da approvare. Non paghi nulla adesso.</p>`}</div>
       </div>
       <input type="text" name="website" id="rg_hp" class="rg-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
       <label class="check"><input type="checkbox" data-rgb="terms" ${D.terms ? "checked" : ""}><span>Accetto le <a href="#/info" target="_blank">condizioni di vendita</a> <span class="muted">(obbligatorio)</span></span></label>
@@ -450,8 +500,9 @@ window.Regali = (() => {
   }
   async function send(el) {
     if (!navigator.onLine) return toast("Sei offline: collegati a internet per inviare la richiesta", 1);
-    const p = { zone: D.zone, address_area: D.area, day: D.day, band: D.band, relation: D.relation, age_band: D.age, occasion: D.occasion, occasion_note: D.occ_note,
-      budget_cents: Math.round(Number(D.budget) * 100), prefs: { categories: D.cats, colors: D.colors, styles: D.styles, avoid: D.avoid, avoid_categories: D.avoid_cats, personalizzato: D.personal, note: D.prefs_note },
+    const p = { zone: D.zone, address_area: D.area, place_type: D.place, access_notes: D.access, story: D.story, day: D.day, band: D.band, relation: D.relation, age_band: D.age, occasion: D.occasion, occasion_note: D.occ_note,
+      ai_ideas: D.ideas, chosen_idea: D.offer ? null : D.idea,
+      budget_cents: D.budget === "" ? null : Math.round(Number(D.budget) * 100), prefs: { categories: D.cats, colors: D.colors, styles: D.styles, avoid: D.avoid, avoid_categories: D.avoid_cats, personalizzato: D.personal, note: D.prefs_note },
       wrap_option_id: D.wrap || null, offer_id: D.offer, option_ids: D.options,
       card: { text: D.card.text.trim() || null, signature: D.card.signature, source: D.card.source, approved: D.card.approved },
       surprise: D.surprise, discreet_contact: D.surprise, buyer: D.buyer, recipient: { ...D.recipient, name: D.recipient.name || D.rname },
@@ -477,6 +528,10 @@ window.Regali = (() => {
       const ex = (z?.esclusioni || []).find(e => (r.address + " " + D.area).toLowerCase().includes(String(e).toLowerCase()));
       if (ex) return `In ${ex} non consegniamo: scrivici per valutare`;
     }
+    if (D.step === 1 && !String(D.area || "").trim()) return "Scrivi la via o la frazione: ci serve per il giro delle consegne";
+    if (D.step === 1 && !D.place) return "Indica che tipo di luogo è";
+    if (D.step === 3 && String(D.occ_note || "").trim().length < 15) return "Raccontaci un po' di più l'occasione (almeno una frase)";
+    if (D.step === 5 && String(D.story || "").trim().length < 20) return "Raccontaci chi è la persona che riceve il regalo (almeno una frase)";
     if (D.step === 7 && D.card.text.trim() && !D.card.approved) return "Approva il testo del biglietto";
     return null;
   }
@@ -491,7 +546,7 @@ window.Regali = (() => {
       ["In preparazione", o && ["in_preparazione", "pronto_ritiro", "in_consegna", "consegnato"].includes(o.fulfillment_status)], ["In consegna", o && ["in_consegna", "consegnato"].includes(o.fulfillment_status)], ["Consegnato", o?.fulfillment_status === "consegnato"]];
     return `${pageHead(isNew ? "Richiesta inviata, grazie!" : "Il tuo regalo", `Codice ${esc(r.code)}${o ? " · ordine " + esc(o.code) : ""}`)}
     <div class="wrap" style="max-width:820px;padding-bottom:34px">
-      ${isNew ? `<div class="note ok" style="margin-bottom:14px">Abbiamo ricevuto la richiesta. Verifichiamo disponibilità e prezzo e ti mandiamo la proposta da approvare${r.budget_cents ? " entro il budget di " + ce(r.budget_cents) : ""}. <b>Salva questa pagina</b>: la trovi anche in «I miei regali» su questo dispositivo.</div>` : ""}
+      ${isNew ? `<div class="note ok" style="margin-bottom:14px">Abbiamo ricevuto la richiesta. Verifichiamo disponibilità e prezzo e ti mandiamo la proposta da approvare${r.budget_cents ? " tenendo conto della tua idea di prezzo (" + ce(r.budget_cents) + ")" : ""}. <b>Salva questa pagina</b>: la trovi anche in «I miei regali» su questo dispositivo.</div>` : ""}
       ${o?.fulfillment_status === "annullato" ? `<div class="note bad">Ordine annullato.</div>` : ""}
       ${o?.exception ? `<div class="note warn">Stiamo verificando il tuo ordine: ti contattiamo noi a breve.</div>` : ""}
       <ol class="rg-timeline">${steps.map(([l, d]) => `<li class="${d ? "done" : ""}">${l}</li>`).join("")}</ol>
@@ -525,7 +580,7 @@ window.Regali = (() => {
         <p><b>Consegna</b><br>${fmtDate(v.day)} · ${esc(v.band_label || "")} · ${esc(v.zone)}</p>
         <table class="rg-break">${v.items.map(i => `<tr><td>${esc(i.description)}${i.qty > 1 ? " × " + i.qty : ""}</td><td>${ce(i.gross_cents)}</td></tr>`).join("")}
           <tr class="tot"><td>Totale, IVA inclusa</td><td>${ce(v.gross_cents)}</td></tr><tr><td class="small muted">di cui IVA</td><td class="small muted">${ce(v.vat_cents)}</td></tr></table>
-        ${v.over_budget ? `<div class="note warn small">Attenzione: il totale supera il budget che avevi indicato (${ce(v.budget_cents)}).</div>` : ""}
+        ${v.over_budget ? `<div class="note warn small">Attenzione: il totale supera l'idea di prezzo che avevi indicato (${ce(v.budget_cents)}).</div>` : ""}
         ${v.order ? `<a class="btn btn-warm btn-block" href="#/t/${esc(v.order.token)}">Vai al tuo ordine ${esc(v.order.code)}</a>`
           : v.status === "scaduto" ? `<div class="note bad">Proposta scaduta. Scrivici e te ne prepariamo una aggiornata.</div>`
           : open ? `<p class="small muted">Valida fino al ${fmtDT(v.valid_until)}.${v.slot_left ? "" : " <b>La fascia risulta piena: scrivici.</b>"}</p>
@@ -592,15 +647,18 @@ window.Regali = (() => {
     rgday: el => { D.day = el.dataset.v; D.band = ""; save(); reRender(); },
     rgband: el => { D.band = el.dataset.v; save(); reRender(); },
     rgset: el => { D[el.dataset.k] = el.dataset.v; save(); reRender(); },
-    rgbud: el => { D.budget = +el.dataset.v; save(); reRender(); },
+    rgbud: el => { D.budget = el.dataset.v === "" ? "" : +el.dataset.v; save(); reRender(); },
     rgtog: el => { const k = el.dataset.k, v = el.dataset.v;
       if (k === "cats" && v === "personalizzati") D.personal = !D.personal;
       else { const a = D[k]; const i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); }
       save(); reRender(); },
     rgresugg: () => { R.sugg = null; reRender(); },
     rgmore: () => { (R.sugg?.proposals || []).forEach(p => { if (!D.exclude.includes(p.offer.id)) D.exclude.push(p.offer.id); }); D.offer = null; R.sugg = null; save(); reRender(); },
-    rgchoose: el => { if (D.offer === el.dataset.id) { D.step = 7; save(); reRender(); scrollTo(0, 0); return; } D.offer = el.dataset.id; D.options = []; save(); reRender(); },
-    rgcustom: () => { D.offer = null; D.options = []; D.step = 7; save(); reRender(); scrollTo(0, 0); },
+    rgchoose: el => { if (D.offer === el.dataset.id) { D.step = 7; save(); reRender(); scrollTo(0, 0); return; } D.offer = el.dataset.id; D.idea = null; D.options = []; save(); reRender(); },
+    rgidea: el => { const x = D.ideas[+el.dataset.v]; if (!x) return; if (D.idea && D.idea.title === x.title) { D.step = 7; save(); reRender(); scrollTo(0, 0); return; } D.idea = x; D.offer = null; D.options = []; save(); reRender(); },
+    rgideamore: () => getIdeas(true),
+    rgidearetry: () => { R.ideasErr = null; getIdeas(); },
+    rgcustom: () => { D.offer = null; D.idea = null; D.options = []; D.step = 7; save(); reRender(); scrollTo(0, 0); },
     rgsugg: el => { const t = (SUGGEST_CARDS[D.occasion] || SUGGEST_CARDS.altro)[+el.dataset.v]; D.card.text = t; D.card.source = "suggerito"; D.card.approved = false; save(); reRender(); },
     rggusti: async el => {
       if ((D.story || "").trim().length < 8) return toast("Scrivi almeno una frase su chi riceve il regalo", 1);
@@ -634,13 +692,14 @@ window.Regali = (() => {
     if (k === "budget") {
       const v = String(el.value).replace(",", "."); D.budget = v === "" ? "" : Number(v); save();
       $$('[data-rg="budget"]').forEach(x => { if (x !== el) x.value = D.budget; });
-      const c = R.cfg || {}, min = (c.budgetMinCent || 2500) / 100, max = (c.budgetMaxCent || 100000) / 100, bad = !(D.budget >= min && D.budget <= max);
+      const bad = D.budget !== "" && !(D.budget > 0);
       const er = $("#rg_bud_err"); if (er) er.hidden = !bad; const nb = $('[data-act="rgnext"]'); if (nb) nb.disabled = bad;
-      $$('[data-act="rgbud"]').forEach(b => b.classList.toggle("on", +b.dataset.v === D.budget));
+      $$('[data-act="rgbud"]').forEach(b => b.classList.toggle("on", b.dataset.v === "" ? D.budget === "" : +b.dataset.v === D.budget));
       return;
     }
     setPath(k, el.value);
     if (k === "occ_note") { const c = $("#rg_cnt_occ"); if (c) c.textContent = el.value.length; }
+    if (k === "story") { const c = $("#rg_cnt_story"); if (c) c.textContent = el.value.length; }
     if (k === "card.text") { D.card.approved = false; D.card.source = "cliente"; const b = $('[data-rgb="card.approved"]'); if (b) b.checked = false; const c = $("#rg_cnt_card"); if (c) c.textContent = el.value.length; const nb = $('[data-act="rgnext"]'); if (nb) nb.disabled = !!el.value.trim(); save(); }
     if (k.startsWith("card.")) cardPreview();
   });

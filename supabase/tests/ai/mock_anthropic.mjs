@@ -8,6 +8,10 @@ http.createServer((q, s) => { let b = ""; q.on("data", c => b += c); q.on("end",
   let out;
   if (sys.includes("biglietto")) out = { options: ["Buon compleanno, Anna: che sia un anno pieno di cose belle.", "Tanti auguri! Un piccolo pensiero per una persona grande.", "x"] };
   else if (sys.includes("ricava le preferenze")) out = { categories: ["fiori", "inventata"], colors: ["rosa"], styles: ["romantico", "boh"], avoid: ["alcol"], avoid_categories: [], personalizzato: false, summary: "Ama i fiori rosa" };
+  else if (sys.includes("Proponi 4 idee")) out = { ideas: [
+    { title: "Kit colazione lenta", description: "Tazza artigianale, biscotti della pasticceria e un vasetto di miele del Tigullio.", why: "Ama le colazioni della domenica", category: "dolci", partner: "Negozio inventato" },
+    { title: "Piantina e vaso dipinto", description: "Una pianta grassa in un vaso dipinto a mano nei toni del rosa antico.", why: "Adora le piante e il rosa", category: "fiori", partner: "" },
+    { title: "", description: "senza titolo" }, { title: "Cesto relax", description: "Candela, tisane e plaid leggero.", why: "Per staccare dopo i turni", category: "inventata" }] };
   else if (sys.includes("Ordinale")) { const ids = [...u.matchAll(/id=([0-9a-f-]{36})/g)].map(m => m[1]); out = { ranking: [{ id: "00000000-dead-beef-0000-000000000000", reason: "inventata" }, ...ids.reverse().map(id => ({ id, reason: "Perfetta per lei: " + id.slice(0, 4) }))] }; }
   else if (sys.includes("Aiuti lo staff")) { const ids = [...u.matchAll(/id=([0-9a-f-]{36})/g)].map(m => m[1]); out = { summary: "Cliente vuole fiori.", offers: [{ id: "fake", reason: "no" }, ...(ids[0] ? [{ id: ids[0], reason: "nel budget" }] : [])], idea: "Pianta in vaso", questions: ["Colore preferito?"] }; }
   else if (sys.includes("WhatsApp")) out = { text: "Ciao! Ecco la proposta: {LINK} — MicioShop" };

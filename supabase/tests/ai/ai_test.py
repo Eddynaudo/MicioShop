@@ -24,6 +24,10 @@ s, r = call({"task": "biglietto", "occasion": "compleanno", "relation": "amico",
 check("biglietto: 2 testi validi (scarta quello troppo corto)", s == 200 and len(r["options"]) == 2, (s, r))
 s, r = call({"task": "gusti", "text": "Ama i fiori rosa, stile romantico, non beve alcol"})
 check("gusti: solo valori ammessi", s == 200 and r["categories"] == ["fiori"] and r["styles"] == ["romantico"] and r["avoid"] == ["alcol"], (s, r))
+s, r = call({"task": "idee", "story": "Mia sorella, infermiera, ama le piante e le colazioni lente", "occasion": "compleanno", "zone": args["zone"], "day": args["day"], "prefs": {"avoid": ["alcol"]}}, ip="3.3.3.3")
+check("idee: 3 valide, partner inventato tolto, categoria ripulita", s == 200 and len(r["ideas"]) == 3 and r["ideas"][0]["partner"] == "" and r["ideas"][2]["category"] == "altro", (s, r))
+s, r = call({"task": "idee", "story": "corta"}, ip="3.3.3.4")
+check("idee: racconto troppo corto rifiutato", s == 400, (s, r))
 base = rest("gift_suggest", {"p": args}, ANON)
 s, r = call({"task": "consiglia", "args": args, "text": "ama i fiori"})
 ids_base = {x["offer"]["id"] for x in base["proposals"]}; ids_ai = [x["offer"]["id"] for x in r.get("proposals", [])]

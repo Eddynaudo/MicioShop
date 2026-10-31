@@ -17,6 +17,7 @@ window.StaffRegali = function (ctx) {
   const bandLabel = id => ((S.settings.regali || {}).fasce || []).find(b => b.id === id)?.label || id;
   const copy = async t => { try { await navigator.clipboard.writeText(t); toast("Copiato"); } catch { prompt("Copia il testo:", t); } };
   const fail = e => toast(errMsg(e), 1);
+  const PLACE = { casa: "Appartamento", condominio: "Condominio con portineria", casa_indipendente: "Casa indipendente o villa", attivita: "Attività o negozio", ufficio: "Ufficio", altro: "Altro" };
 
   /* =========== OGGI =========== */
   async function vOggi() {
@@ -45,7 +46,7 @@ window.StaffRegali = function (ctx) {
 
   /* =========== RICHIESTE E PROPOSTE =========== */
   async function vRichieste() {
-    const sel = "id,code,status,zone,day,band,occasion,budget_cents,buyer_name,recipient_name,created_at,chosen_offer_id,quotes(code,status,current_version,quote_versions(version,status,gross_cents,margin_pct,valid_until))";
+    const sel = "id,code,status,zone,day,band,occasion,budget_cents,budget_indicato,buyer_name,recipient_name,created_at,chosen_offer_id,quotes(code,status,current_version,quote_versions(version,status,gross_cents,margin_pct,valid_until))";
     let q = sb.from("gift_requests").select(sel).order("created_at", { ascending: false }).limit(300);
     if (filt.req === "aperte") q = q.in("status", ["nuova", "in_lavorazione", "preventivo_inviato"]);
     const rows = ok(await q), t = filt.q.trim().toLowerCase();
@@ -57,7 +58,7 @@ window.StaffRegali = function (ctx) {
       ${list.map(r => { const v = lastV(r); return `<tr><td><b>${esc(r.code)}</b><div class="tiny muted">${fmtDT(r.created_at)}</div></td>
         <td>${fmtDate(r.day, { weekday: "short", day: "numeric", month: "short" })}<div class="tiny muted">${esc(r.zone)} · ${esc(bandLabel(r.band))}</div></td>
         <td>${esc(r.recipient_name)}<div class="tiny muted">da ${esc(r.buyer_name)} · ${esc(G.OCC[r.occasion] || r.occasion)}</div></td>
-        <td class="num">${ce(r.budget_cents)}</td>
+        <td class="num">${r.budget_indicato === false ? '<span class="small muted">libero</span>' : ce(r.budget_cents)}</td>
         <td>${v ? `${pill(G.QV[v.status], v.status === "accettato" ? "consegnato" : v.status === "bozza" ? "nuovo" : "")}<div class="tiny muted">v${v.version} · ${ce(v.gross_cents)} · margine ${Number(v.margin_pct).toFixed(0)}%</div>` : `<span class="small muted">${r.chosen_offer_id ? "Offerta scelta" : "Su misura"}</span>`}</td>
         <td>${pill(G.REQ[r.status] || r.status)}</td><td><button class="btn btn-ghost btn-xs" data-act="rgreq" data-id="${r.id}">Apri</button></td></tr>`; }).join("")}</tbody></table></div>`
       : `<div class="empty"><div class="big">🎁</div><p>Nessuna richiesta ${filt.req === "aperte" ? "aperta" : ""}. Le richieste arrivano dal configuratore del sito.</p></div>`}`;
@@ -77,13 +78,17 @@ window.StaffRegali = function (ctx) {
       <div class="rg-two">
         <div><h3>Il brief</h3><table class="rg-tbl small">
           <tr><td>Consegna</td><td><b>${fmtDate(r.day)}</b> · ${esc(bandLabel(r.band))} · ${esc(r.zone)}${r.address_area ? " · " + esc(r.address_area) : ""}</td></tr>
-          <tr><td>Budget max</td><td><b>${ce(r.budget_cents)}</b> tutto compreso</td></tr>
+          ${r.place_type || r.access_notes ? `<tr><td>Luogo</td><td>${esc(PLACE[r.place_type] || r.place_type || "")}${r.access_notes ? `<br><span class="small">${esc(r.access_notes)}</span>` : ""}</td></tr>` : ""}
+          <tr><td>Idea di prezzo</td><td>${r.budget_indicato === false ? "Nessuna: decidiamo noi" : `<b>circa ${ce(r.budget_cents)}</b> tutto compreso`}</td></tr>
           <tr><td>Occasione</td><td>${esc(G.OCC[r.occasion] || r.occasion)}${r.occasion_note ? ` · «${esc(r.occasion_note)}»` : ""}</td></tr>
           <tr><td>Relazione</td><td>${esc(G.REL[r.relation] || "—")}${r.age_band ? " · " + esc(G.AGE[r.age_band] || r.age_band) : ""}</td></tr>
           <tr><td>Gusti</td><td>${esc(list((pr.categories || []).map(c => G.CAT[c] || c)))}${pr.personalizzato ? " · personalizzato" : ""}<br>Colori: ${esc(list(pr.colors))} · Stile: ${esc(list(pr.styles))}</td></tr>
           <tr><td>Da evitare</td><td>${esc(list([...(pr.avoid || []).map(a => G.AVOID[a] || a), ...(pr.avoid_categories || []).map(c => G.CAT[c] || c)]))}</td></tr>
           ${pr.note ? `<tr><td>Note</td><td>${esc(pr.note)}</td></tr>` : ""}
-          <tr><td>Offerta scelta</td><td>${chosen ? esc(chosen.title) : "Nessuna: proposta su misura"}</td></tr>
+          ${r.story ? `<tr><td>Chi è</td><td>${esc(r.story)}</td></tr>` : ""}
+          ${r.chosen_idea ? `<tr><td>Idea scelta</td><td><b>${esc(r.chosen_idea.title)}</b><br><span class="small">${esc(r.chosen_idea.description || "")}</span></td></tr>` : ""}
+          ${(r.ai_ideas || []).length ? `<tr><td>Idee viste</td><td class="small">${r.ai_ideas.map(x => `${r.chosen_idea && r.chosen_idea.title === x.title ? "✓ " : ""}${esc(x.title)}`).join(" · ")}</td></tr>` : ""}
+          <tr><td>Offerta scelta</td><td>${chosen ? esc(chosen.title) : r.chosen_idea ? "Nessuna: da realizzare l'idea scelta" : "Nessuna: proposta su misura"}</td></tr>
           <tr><td>Biglietto</td><td>${r.card_text ? `«${esc(r.card_text)}»${r.card_signature ? " — " + esc(r.card_signature) : ""} ${r.card_approved ? pill("approvato", "consegnato") : pill("da approvare", "nuovo")}` : "—"}</td></tr>
         </table></div>
         <div><h3>Contatti</h3><table class="rg-tbl small">
@@ -118,7 +123,7 @@ window.StaffRegali = function (ctx) {
       <table class="t small"><tbody>${items.map(i => `<tr><td>${esc(i.description)}${i.qty > 1 ? " × " + i.qty : ""}${i.price_override_reason ? `<div class="tiny muted">prezzo forzato: ${esc(i.price_override_reason)}</div>` : ""}</td><td class="tiny muted">IVA ${Number(i.vat_rate)}%</td><td class="num tiny muted">costo ${ce(i.cost_cents)}</td><td class="num">${ce(i.gross_cents)}</td></tr>`).join("")}</tbody></table>
       <div class="rg-vtot"><span>Totale <b>${ce(v.gross_cents)}</b> (netto ${ce(v.net_cents)} + IVA ${ce(v.vat_cents)})</span>
         <span class="${lowM ? "rg-bad" : ""}">Costi ${ce(v.cost_cents)} · margine <b>${ce(v.margin_cents)} (${Number(v.margin_pct).toFixed(1)}%)</b></span>
-        ${v.over_budget ? `<span class="rg-bad">Supera il budget (${ce(r.budget_cents)})</span>` : ""}${v.pickups > 1 ? `<span>${v.pickups} punti di ritiro</span>` : ""}</div>
+        ${v.over_budget && r.budget_indicato !== false ? `<span class="rg-bad">Supera l'idea di prezzo del cliente (${ce(r.budget_cents)})</span>` : ""}${v.pickups > 1 ? `<span>${v.pickups} punti di ritiro</span>` : ""}</div>
       ${v.change_reason ? `<p class="small"><b>Motivo del cambio:</b> ${esc(v.change_reason)}</p>` : ""}${v.override_reason ? `<p class="small"><b>Inviata con eccezione:</b> ${esc(v.override_reason)}</p>` : ""}
       <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-start">
         ${v.status === "bozza" ? `<button class="btn btn-warm btn-sm" style="flex:0" data-act="rgqsend" data-id="${v.id}">Invia al cliente</button>` : ""}
@@ -589,7 +594,7 @@ window.StaffRegali = function (ctx) {
       try { const a = await G.ai("brief", { request_id: el.dataset.id }, sb);
         out.innerHTML = `<p style="margin-top:10px">${esc(a.summary)}</p>
           ${a.offers.length ? `<p class="small"><b>Dal catalogo:</b></p><ul class="small">${a.offers.map(o => `<li><b>${esc(o.title)}</b> — ${esc(o.reason)} <button type="button" class="btn btn-ghost btn-xs" data-qaioffer="${esc(o.id)}">+ Aggiungi alla bozza</button></li>`).join("")}</ul>` : `<p class="small muted">Nessuna offerta del catalogo è adatta.</p>`}
-          ${a.idea ? `<p class="small"><b>Idea da verificare con un partner:</b> ${esc(a.idea)}</p>` : ""}
+          ${a.idea ? `<p class="small"><b>Come realizzarla:</b> ${esc(a.idea)}</p>` : ""}
           ${a.questions.length ? `<p class="small"><b>Da chiedere al cliente:</b></p><ul class="small">${a.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ul>` : ""}`;
       } catch (e) { out.innerHTML = ""; fail(e); } finally { el.disabled = false; }
     },

@@ -74,8 +74,8 @@ select pg_temp.esito('14 zona non coperta → errore chiaro',
 select pg_temp.esito('14 domenica non si consegna',
   pg_temp.prova(null, 'anon', format($q$select public.gift_suggest('{"zone":"Chiavari","day":"%s","band":"mattina","budget_cents":5000}')$q$,
     (select d::date from generate_series(current_date + 2, current_date + 9, interval '1 day') d where extract(isodow from d) = 7 limit 1))) like 'In quel giorno non consegniamo%');
-select pg_temp.esito('14 budget sotto il minimo → errore comprensibile (mai alzato da solo)',
-  pg_temp.prova(null, 'anon', format($q$select public.gift_suggest('{"zone":"Chiavari","day":"%s","band":"mattina","budget_cents":900}')$q$, (select day from g))) like 'Il budget minimo è%');
+select pg_temp.esito('14 budget indicativo molto basso: nessuna proposta oltre quel budget (mai alzato da solo)',
+  (select public.gift_suggest(jsonb_build_object('zone','Chiavari','day',(select day from g),'band','mattina','budget_cents',900))->'diagnostic'->>'entro_budget') = '0');
 select pg_temp.esito('14 ora legale: fascia 9:00 = 08:00 UTC d''inverno, 07:00 UTC d''estate',
   public._band_start('2026-10-26', 'mattina') = '2026-10-26 08:00:00+00' and public._band_start('2026-10-24', 'mattina') = '2026-10-24 07:00:00+00'
   and public._band_start('2027-03-29', 'mattina') = '2027-03-29 07:00:00+00');
@@ -89,7 +89,9 @@ begin
   r := public.gift_request_create(jsonb_build_object('zone','Chiavari','day',(select day from g),'band',p_band,'budget_cents',8000,'occasion','solo_pensiero',
     'offer_id', p_offer, 'buyer', jsonb_build_object('name','Compratore Demo','phone',p_phone,'email','demo@example.com'),
     'recipient', jsonb_build_object('name','Destinatario Demo','address','Via Demo 1','phone','3330000000'),
-    'card', jsonb_build_object('text', p_card, 'approved', p_card is not null), 'accept_terms', true, 'accept_privacy', true));
+    'card', jsonb_build_object('text', p_card, 'approved', p_card is not null), 'accept_terms', true, 'accept_privacy', true,
+    'address_area', 'Corso Garibaldi', 'place_type', 'condominio', 'occasion_note', 'Vuole fargli una sorpresa dopo un periodo intenso',
+    'story', 'Amica di vecchia data, ama le piante e i colori caldi, non beve alcol'));
   reset role;
   insert into rq values (p_name, r);
   return r->>'code';
@@ -275,6 +277,37 @@ select pg_temp.esito('cruscotto: incassi lordi corretti',
   ((select public.gift_dashboard() from (select pg_temp.chi('00000000-0000-0000-0000-0000000000a1')) x)->'mese'->>'incassi_lordi')::bigint
    = (select sum(total_cents) from public.gift_orders where paid_cents > 0) - 1000,
   (select public.gift_dashboard() from (select pg_temp.chi('00000000-0000-0000-0000-0000000000a1')) x)::text);
+
+-- 20) richiesta completa e budget facoltativo
+create temp table r20(k text, err text, res jsonb);
+grant all on r20 to public;
+do $$ declare base jsonb; d date; b text; begin
+  select (x->>'day')::date, (select y->>'id' from jsonb_array_elements(x->'bands') y where (y->>'ok')::boolean limit 1) into d, b
+    from jsonb_array_elements(public.gift_config()->'giorni') x where x->>'zone' = 'Chiavari' and exists (select 1 from jsonb_array_elements(x->'bands') y where (y->>'ok')::boolean) limit 1;
+  base := jsonb_build_object('zone','Chiavari','day',d,'band',b,'occasion','grazie','buyer', jsonb_build_object('name','Prova Venti','phone','3339990001'),
+    'recipient', jsonb_build_object('name','Lucia Rossi','address','Via Roma 3'), 'accept_terms', true, 'accept_privacy', true,
+    'address_area', 'Via Roma', 'place_type', 'attivita', 'access_notes', 'Negozio, entrata sul retro', 'occasion_note', 'Per ringraziarla di un grande aiuto',
+    'story', 'Collega gentilissima, ama il tè e i libri, colori pastello',
+    'ai_ideas', jsonb_build_array(jsonb_build_object('title','Cesto del tè','description','Tè sfusi e tazza artigianale','why','Ama il tè','x','<b>no</b>'), '"spazzatura"'::jsonb),
+    'chosen_idea', jsonb_build_object('title','Cesto del tè','description','Tè sfusi e tazza artigianale'));
+  begin insert into r20 select 'senza_via', null, public.gift_request_create(base - 'address_area'); exception when others then insert into r20 values ('senza_via', sqlerrm, null); end;
+  begin insert into r20 select 'senza_luogo', null, public.gift_request_create(base - 'place_type'); exception when others then insert into r20 values ('senza_luogo', sqlerrm, null); end;
+  begin insert into r20 select 'senza_storia', null, public.gift_request_create(base || '{"story":"breve"}'); exception when others then insert into r20 values ('senza_storia', sqlerrm, null); end;
+  begin insert into r20 select 'senza_occ', null, public.gift_request_create(base - 'occasion_note'); exception when others then insert into r20 values ('senza_occ', sqlerrm, null); end;
+  begin insert into r20 select 'ok', null, public.gift_request_create(base); exception when others then insert into r20 values ('ok', sqlerrm, null); end;
+end $$;
+select pg_temp.esito('20 via, luogo, racconto e occasione obbligatori',
+  (select count(*) from r20 where k like 'senza%' and err is not null) = 4, (select string_agg(k || ':' || coalesce(err,'-'), ' | ') from r20));
+select pg_temp.esito('20 senza budget: richiesta accettata, nessun tetto',
+  (select budget_indicato = false and budget_cents = 2147483647 from public.gift_requests where code = (select res->>'code' from r20 where k = 'ok')), (select err from r20 where k = 'ok'));
+select pg_temp.esito('20 idee pulite (max 6, solo testo) e idea scelta salvata',
+  (select jsonb_array_length(ai_ideas) = 1 and ai_ideas->0->>'title' = 'Cesto del tè' and not (ai_ideas->0 ? 'x') and chosen_idea->>'title' = 'Cesto del tè'
+     and place_type = 'attivita' and story like 'Collega%' from public.gift_requests where code = (select res->>'code' from r20 where k = 'ok')));
+select pg_temp.esito('20 gift_suggest senza budget non filtra per prezzo',
+  (select jsonb_typeof(public.gift_suggest(jsonb_build_object('zone','Chiavari','day',(r.day),'band',r.band))->'proposals') = 'array'
+     from public.gift_requests r where code = (select res->>'code' from r20 where k = 'ok')));
+select pg_temp.esito('20 lo stato non mostra un budget mai indicato',
+  (select public.gift_track(token)->'request'->>'budget_cents' is null from public.gift_requests where code = (select res->>'code' from r20 where k = 'ok')));
 
 -- le funzioni interne non sono raggiungibili dal sito (schema private non esposto)
 select pg_temp.esito('11 funzioni interne fuori dallo schema pubblico',

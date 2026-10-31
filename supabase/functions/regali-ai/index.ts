@@ -120,19 +120,20 @@ JSON: {"ranking":[{"id":"...","reason":"..."}]}`,
 async function brief(model: string, p: any, jwt: string) {
   const ctx = await rpc("ai_staff_context", { p_request: p.request_id }, jwt);
   const cat: any[] = ctx.catalog ?? [];
+  const ps: any[] = ctx.partners ?? [];
   const list = cat.slice(0, 60).map(o => `id=${o.id} · ${clean(o.title, 80)} · ${clean(o.category, 20)} · ${(o.price_cents / 100).toFixed(2)} € · stato ${o.state} · ${clean(o.summary, 140)}`).join("\n") || "(catalogo vuoto)";
   const { out, usage } = await claude(model,
     `Aiuti lo staff a preparare la proposta per questa richiesta. Restituisci:
 summary: 2-3 frasi su cosa vuole il cliente;
 offers: fino a 3 offerte DEL CATALOGO (solo id elencati) adatte al budget, con motivo breve; lista vuota se nulla va bene o il catalogo è vuoto;
-idea: se il catalogo non basta, un'idea generica (tipo di regalo, non marchi né negozi inventati) da verificare con un partner;
+idea: come realizzare concretamente l'idea scelta dal cliente (o la migliore alternativa) con i negozi partner elencati, indicando quale partner e cosa chiedere; se nessun partner va bene, che tipo di bottega cercare in zona (senza inventare nomi) — max 400 caratteri;
 questions: fino a 3 domande utili da fare al cliente;
 JSON: {"summary":"","offers":[{"id":"","reason":""}],"idea":"","questions":[]}`,
-    `Richiesta:\n<dati>${JSON.stringify(ctx.request).slice(0, 2500)}</dati>\nCatalogo:\n${list}`, 700);
+    `Richiesta:\n<dati>${JSON.stringify(ctx.request).slice(0, 4000)}</dati>\nCatalogo:\n${list}\nNegozi partner:\n${partnersText(ps)}`, 900);
   const ids = new Set(cat.map(o => o.id));
   const offers = (Array.isArray(out.offers) ? out.offers : []).filter((o: any) => ids.has(o?.id)).slice(0, 3)
     .map((o: any) => ({ id: o.id, title: cat.find(c => c.id === o.id)?.title, reason: clean(o.reason, 200) }));
-  return { result: { summary: clean(out.summary, 600), offers, idea: clean(out.idea, 300),
+  return { result: { summary: clean(out.summary, 600), offers, idea: clean(out.idea, 450),
     questions: (Array.isArray(out.questions) ? out.questions : []).map((q: unknown) => clean(q, 200)).filter(Boolean).slice(0, 3) }, usage };
 }
 
@@ -148,6 +149,36 @@ JSON: {"text":""}`,
   return { result: { text }, usage };
 }
 
+// idee libere: non sono offerte (niente prezzo né disponibilità); lo staff le valuta e le realizza con i partner
+const PLACE: Record<string, string> = { casa: "appartamento", condominio: "condominio", casa_indipendente: "casa indipendente", attivita: "attività o negozio", ufficio: "ufficio", altro: "altro" };
+const partnersText = (ps: any[]) => ps.length ? ps.slice(0, 40).map(x => `- ${clean(x.name, 60)} (${clean(x.kind, 20)}${(x.categories ?? []).length ? ", " + x.categories.map((c: string) => clean(c, 20)).join("/") : ""}) · ${clean(x.address, 80) || (x.zones ?? []).join(", ") || "zona non indicata"}${x.notes ? " · " + clean(x.notes, 160) : ""}`).join("\n") : "(nessun negozio partner ancora registrato)";
+async function idee(model: string, p: any) {
+  const story = clean(p.story, 800);
+  if (story.length < 20) throw new Fail("Raccontaci chi è la persona (almeno una frase)");
+  const [partners, catalog] = await Promise.all([rpc("ai_partners", {}).catch(() => []), rpc("gift_catalog", {}).catch(() => [])]);
+  const pr = p.prefs ?? {};
+  const budget = Number(p.budget_cents) > 0 ? `circa ${(Number(p.budget_cents) / 100).toFixed(0)} € tutto compreso (indicativo)` : "non indicato: decidiamo noi";
+  const excl = (Array.isArray(p.exclude) ? p.exclude : []).map((t: unknown) => clean(t, 80)).filter(Boolean).slice(0, 12);
+  const { out, usage } = await claude(model,
+    `Proponi 4 idee regalo originali, concrete e diverse tra loro per questa persona: largo alla fantasia, ma devono essere realizzabili a mano nel Tigullio (Chiavari, Lavagna e dintorni) entro la data.
+Preferisci idee che si possono comporre con i negozi partner elencati (se adatti) o con botteghe tipiche della zona; evita cose da comprare lontano o online. Non indicare prezzi, marchi, nomi di negozi non elencati né promesse di disponibilità: sono idee che il nostro staff valuterà.
+Rispetta rigorosamente le cose da evitare. Ogni idea: title (max 60 caratteri), description (cosa contiene e come si presenta, max 300), why (perché è adatta a lei/lui, max 160), category tra ${LISTS.categories.join(", ")} o "altro", partner (nome esatto di un partner elencato se è quello giusto, altrimenti "").
+JSON: {"ideas":[{"title":"","description":"","why":"","category":"","partner":""}]}`,
+    `Brief: occasione ${OCC[p.occasion] ?? "-"}; rapporto ${REL[p.relation] ?? "-"}; età ${clean(p.age, 20) || "-"}; nome ${clean(p.recipient_first_name, 40) || "-"}; consegna a ${clean(p.zone, 40)} il ${clean(p.day, 12)} (${PLACE[p.place_type] ?? "luogo non indicato"}); budget ${budget}.
+Gusti scelti: categorie ${(pr.categories ?? []).join(", ") || "-"}; colori ${(pr.colors ?? []).join(", ") || "-"}; stile ${(pr.styles ?? []).join(", ") || "-"}; da evitare ${[...(pr.avoid ?? []), ...(pr.avoid_categories ?? [])].join(", ") || "niente"}${pr.personalizzato ? "; vorrebbe qualcosa di personalizzato" : ""}.
+${excl.length ? "Idee già viste da NON ripetere: " + excl.join("; ") + "\n" : ""}Negozi partner:\n${partnersText(partners)}
+Già pronti in catalogo (puoi ispirarti, non ripeterli): ${(catalog as any[]).slice(0, 15).map(o => clean(o.title, 60)).join("; ") || "nessuno"}
+<dati>Occasione raccontata: ${clean(p.occasion_note, 600)}
+Chi è: ${story}
+Altro: ${clean(p.note, 300)}</dati>`, 1400);
+  const names = new Set((partners as any[]).map(x => x.name));
+  const ideas = (Array.isArray(out.ideas) ? out.ideas : []).map((x: any) => ({ title: clean(x?.title, 70), description: clean(x?.description, 400), why: clean(x?.why, 200),
+    category: [...LISTS.categories, "altro"].includes(x?.category) ? x.category : "altro", partner: names.has(x?.partner) ? x.partner : "" }))
+    .filter((x: any) => x.title && x.description).slice(0, 4);
+  if (!ideas.length) throw new Fail("Nessuna idea valida, riprova", 502);
+  return { result: { ideas }, usage };
+}
+
 const STAFF = new Set(["brief", "messaggio"]);
 
 Deno.serve(async (req) => {
@@ -158,20 +189,21 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({}));
     kind = String(body.task ?? "");
-    if (!["biglietto", "gusti", "consiglia", "brief", "messaggio"].includes(kind)) throw new Fail("Compito non valido");
+    if (!["biglietto", "gusti", "consiglia", "idee", "brief", "messaggio"].includes(kind)) throw new Fail("Compito non valido");
     staff = STAFF.has(kind);
     const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
     const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("cf-connecting-ip") || "anon";
     if (staff) await rpc("ai_staff_context", { p_request: body.request_id }, jwt); // controlla subito che sia staff
-    const gate = await rpc("ai_gate", { p_kind: kind, p_key: await sha(ip + "|" + kind), p_staff: staff });
+    const logKind = kind === "idee" ? "consiglia" : kind;
+    const gate = await rpc("ai_gate", { p_kind: logKind, p_key: await sha(ip + "|" + kind), p_staff: staff });
     model = gate.model;
     const r = kind === "biglietto" ? await biglietto(model, body) : kind === "gusti" ? await gusti(model, body)
-      : kind === "consiglia" ? await consiglia(model, body) : kind === "brief" ? await brief(model, body, jwt) : await messaggio(model, body, jwt);
-    if (r.usage.in || r.usage.out) await rpc("ai_log", { p_kind: kind, p_actor: staff ? "staff" : "cliente", p_model: model, p_in: r.usage.in, p_out: r.usage.out, p_ok: true }).catch(() => {});
+      : kind === "consiglia" ? await consiglia(model, body) : kind === "idee" ? await idee(model, body) : kind === "brief" ? await brief(model, body, jwt) : await messaggio(model, body, jwt);
+    if (r.usage.in || r.usage.out) await rpc("ai_log", { p_kind: kind === "idee" ? "consiglia" : kind, p_actor: staff ? "staff" : "cliente", p_model: model, p_in: r.usage.in, p_out: r.usage.out, p_ok: true }).catch(() => {});
     return new Response(JSON.stringify(r.result), { headers: h });
   } catch (e) {
     const f = e instanceof Fail ? e : new Fail("Errore imprevisto", 500);
-    if (model) await rpc("ai_log", { p_kind: kind, p_actor: staff ? "staff" : "cliente", p_model: model, p_in: 0, p_out: 0, p_ok: false, p_error: f.message }).catch(() => {});
+    if (model) await rpc("ai_log", { p_kind: kind === "idee" ? "consiglia" : kind, p_actor: staff ? "staff" : "cliente", p_model: model, p_in: 0, p_out: 0, p_ok: false, p_error: f.message }).catch(() => {});
     return new Response(JSON.stringify({ error: f.message }), { status: f.status, headers: h });
   }
 });
