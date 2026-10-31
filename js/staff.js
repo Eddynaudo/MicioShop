@@ -82,7 +82,7 @@ window.Staff = (() => {
     if (mgr) acts.push(`<button class="btn btn-sm btn-ghost" data-act="odet" data-id="${o.id}">Dettagli</button>`);
     return `<div class="card oc ${cash || topay ? "cash" : ""}">
       <div class="t"><div><div class="who">${esc(o.customer_name)}</div><div class="code">${esc(o.code)}${opts.showDate ? ` · ${fmtDate(o.delivery_date, { weekday: "short", day: "numeric", month: "short" })}` : ""}${o.source !== "sito" ? ` · ${o.source === "abbonamento" ? "↻ abbonamento" : "📞 telefono"}` : ""}${o.driver ? ` · 🚚 ${esc(o.driver.name)}` : ""}</div></div>
-        <div style="text-align:right"><span class="pill ${o.status}">${STATUS[o.status]}</span><div style="font-weight:800;margin-top:4px">${eur(o.total)}</div><div class="tiny ${cash || topay ? "" : "muted"}" style="${cash || topay ? "font-weight:800;color:var(--warn)" : ""}">${cash ? "Da incassare" : topay ? (o.pay_link ? "Link inviato, da pagare" : "Da pagare: manda il link") : PAYST[o.payment_status]}</div></div></div>
+        <div style="text-align:right"><span class="pill ${o.status}">${STATUS[o.status]}</span><div style="font-weight:800;margin-top:4px">${eur(o.total)}</div><div class="tiny ${cash || topay ? "" : "muted"}" style="${cash || topay ? "font-weight:800;color:var(--warn)" : ""}">${cash ? "Da incassare" : topay ? (o.pay_link ? "Link inviato · NON pagato: non consegnare" : "NON pagato: manda il link") : PAYST[o.payment_status]}</div></div></div>
       <div class="addr">📍 ${esc(o.address)}, ${esc(o.city)}${o.address_notes ? ` · <b>${esc(o.address_notes)}</b>` : ""}</div>
       <div class="items">${(o.order_items || []).map(i => `${i.qty} × ${esc(i.name)} <span>(${esc(i.size || "")})</span>`).join(" · ")}</div>
       ${(o.pets || []).length ? `<div class="small">🐾 ${o.pets.map(p => esc(p.nome)).join(", ")}</div>` : ""}
@@ -524,7 +524,6 @@ window.Staff = (() => {
     return `<div class="card pad block"><h3>Apertura e pagamenti</h3>
         ${chk("ordiniAperti", "Ordini aperti", "Spento: i clienti vedono prodotti e carrello, ma al posto della cassa trovano la pagina «Apriamo a breve» per lasciare il contatto. Lo staff può sempre inserire ordini telefonici.")}
         ${chk("caneAttivo", "Sezione cane attiva", "Spento: spariscono la voce «Cane», i prodotti per cani e il riquadro del cane in home; il sito non accetta ordini con prodotti per cani. Gli abbonamenti già attivi non cambiano e negli ordini telefonici li vedi sempre.")}
-        ${chk("pagamentoAllaConsegna", "Accetta anche il pagamento alla consegna dal sito", "Spento: il cliente paga solo con il link che gli mandi.")}
         <div class="row">${inp("scontoBenvenuto", "Sconto di benvenuto %", "number", "Per chi lascia il contatto o si iscrive, sul primo ordine")}${inp("codiceBenvenuto", "Codice di benvenuto", "text", "Il codice da usare nel carrello")}</div></div>
       <div class="card pad block"><h3>Negozio e contatti</h3>
         <div class="row">${inp("negozio", "Nome")}${inp("slogan", "Slogan")}</div>

@@ -72,8 +72,8 @@ function ask(title, { label = "", placeholder = "", required = 0, okText = "Conf
 }
 
 /* ===== catalogo e illustrazioni ===== */
-const CATS = { umido: "Umido", secco: "Crocchette", dieta: "Diete veterinarie", lettiera: "Lettiere", snack: "Snack", accessori: "Accessori" };
-const CAT_ORDER = ["umido", "secco", "dieta", "lettiera", "snack", "accessori"];
+const CATS = { umido: "Umido", secco: "Crocchette", lettiera: "Lettiere", snack: "Snack", accessori: "Accessori" };
+const CAT_ORDER = ["umido", "secco", "lettiera", "snack", "accessori"];
 const STATUS = { nuovo: "Ricevuto", confermato: "Confermato", in_consegna: "In consegna", consegnato: "Consegnato", annullato: "Annullato", rimborsato: "Rimborsato" };
 const SUBST = { attivo: "Attivo", in_pausa: "In pausa", annullato: "Annullato" };
 const PAY = { carta_online: "Carta", alla_consegna: "Alla consegna", link_pagamento: "Link di pagamento" };
@@ -129,7 +129,7 @@ async function loadCatalog() {
     sb.from("products").select("*").order("sort").order("name")
   ]);
   S.settings = ok(st)?.data || {};
-  S.products = ok(pr) || [];
+  S.products = (ok(pr) || []).filter(p => CATS[p.category]); // categorie non più vendute (es. diete veterinarie) restano fuori dal negozio
   S.byId = Object.fromEntries(S.products.map(p => [p.id, p]));
   S.cart = S.cart.filter(l => S.byId[l.id]);
   S.ready = true;
@@ -229,7 +229,7 @@ function pageHome() {
   <section class="sec"><div class="wrap">
     <div class="sec-head"><h2>Come funziona</h2></div>
     <div class="steps">
-      <div class="card step"><h3>Scegli la pappa</h3><p>Umido, crocchette, diete veterinarie, lettiere e snack.</p></div>
+      <div class="card step"><h3>Scegli la pappa</h3><p>Umido, crocchette, lettiere e snack.</p></div>
       <div class="card step"><h3>Scegli il giorno</h3><p>Ogni comune ha il suo giro fisso. Ordina entro le ${esc(st.oraLimite || 12)} per avere la consegna già dal giorno dopo.</p></div>
       <div class="card step"><h3>Te la portiamo in casa</h3><p>Fascia ${esc(st.fasciaOraria || "del mattino")}. Il giorno prima ti scriviamo su WhatsApp.</p></div>
       <div class="card step"><h3>Si rinnova da solo</h3><p>Con l'abbonamento non ci pensi più: salti, sposti o metti in pausa dal telefono.</p></div>
@@ -272,7 +272,7 @@ function pageShop(species) {
   const list = inCat.filter(p => (!f.tag || (p.tags || []).includes(f.tag)) && (!q || [p.name, p.brand, p.description, p.size, ...(p.tags || [])].join(" ").toLowerCase().includes(q)));
   const cat = species === "gatto";
   return `${pageHead(cat ? "Per il tuo gatto" : "Per il tuo cane",
-      cat ? "Umido, crocchette, diete veterinarie, lettiere e snack. Tutto arriva insieme, nel giorno di consegna del tuo comune."
+      cat ? "Umido, crocchette, lettiere e snack. Tutto arriva insieme, nel giorno di consegna del tuo comune."
           : "Una piccola selezione per il cane: i sacchi grandi te li portiamo in casa, insieme alla pappa del gatto.")}
   <div class="wrap">
     ${dogOn() ? `<div class="species"><a href="#/gatto" class="${cat ? "on" : ""}">🐱 Gatto</a><a href="#/cane" class="${!cat ? "on" : ""}">🐶 Cane</a></div>` : ""}
@@ -307,7 +307,6 @@ function pageProduct(id) {
         <div class="facts">
           <div>${ICO.home}<span>Consegna fino in casa nel giorno fisso del tuo comune</span></div>
           ${p.subscribable ? `<div>${ICO.loop}<span>Disponibile in abbonamento con lo sconto del ${esc(st.scontoAbbonamento || 0)}%</span></div>` : ""}
-          ${p.category === "dieta" ? `<div class="note warn">Le diete veterinarie vanno usate su indicazione del tuo veterinario.</div>` : ""}
           ${p.stock > 0 && p.stock <= 3 ? `<div class="note warn">Ultimi ${p.stock} pezzi disponibili.</div>` : ""}
         </div>
         <p style="margin-top:22px"><a class="btn btn-lilac" href="#/carrello">Vai al carrello</a></p>
@@ -419,8 +418,7 @@ function pageCheckout() {
       </div>
       <div class="card pad block"><h2><i>4</i>Pagamento</h2>
         <div class="pay">
-          <label class="payopt ${c.payment === "link_pagamento" ? "on" : ""}"><input type="radio" name="pay" value="link_pagamento" data-co="payment" ${c.payment === "link_pagamento" ? "checked" : ""}><span><b>Link di pagamento</b><span class="small muted">Dopo la conferma ti mandiamo su WhatsApp o per email un link sicuro: paghi con carta, Apple Pay o Google Pay</span></span></label>
-          ${payAtDoor() ? `<label class="payopt ${c.payment === "alla_consegna" ? "on" : ""}"><input type="radio" name="pay" value="alla_consegna" data-co="payment" ${c.payment === "alla_consegna" ? "checked" : ""}><span><b>Alla consegna</b><span class="small muted">Contanti o carta col POS quando arriviamo</span></span></label>` : ""}
+          <label class="payopt ${c.payment === "link_pagamento" ? "on" : ""}"><input type="radio" name="pay" value="link_pagamento" data-co="payment" ${c.payment === "link_pagamento" ? "checked" : ""}><span><b>Link di pagamento</b><span class="small muted">Dopo la conferma ti mandiamo su WhatsApp o per email un link sicuro: paghi con carta, Apple Pay o Google Pay. Prepariamo e consegniamo l'ordine solo dopo il pagamento.</span></span></label>
         </div>
         ${S.sub.on && subPossible() ? `<p class="small muted" style="margin:10px 0 0">Per l'abbonamento funziona allo stesso modo: a ogni consegna ricevi il link per pagarla.</p>` : ""}
         <label class="f" style="margin-top:12px"><span>Note per noi (facoltative)</span><textarea class="in" data-co="notes" placeholder="Es. lasciare al vicino se non ci sono">${esc(c.notes)}</textarea></label>
@@ -435,7 +433,6 @@ function pageCheckout() {
   </div></div>`;
 }
 const shopOpen = () => S.phoneOrder || S.settings.ordiniAperti !== false;
-const payAtDoor = () => S.phoneOrder || S.settings.pagamentoAllaConsegna === true;
 async function placeOrder() {
   const c = S.co, t = totals();
   if (c.busy) return;
@@ -609,9 +606,9 @@ function pageSubscription() {
     <div class="sec" style="padding-bottom:10px"><h2>Domande frequenti</h2>
       <div class="card pad">
         <details open><summary><b>C'è un vincolo o un minimo di durata?</b></summary><p class="muted">No. Puoi annullare quando vuoi, anche dopo la prima consegna.</p></details>
-        <details><summary><b>Come pago?</b></summary><p class="muted">Alla consegna, in contanti o col POS, oppure con la carta.</p></details>
+        <details><summary><b>Come pago?</b></summary><p class="muted">Prima di ogni consegna ti mandiamo un link sicuro per pagare con carta, Apple Pay o Google Pay. Consegniamo solo gli ordini già pagati: alla porta non si paga.</p></details>
         <details><summary><b>Se vado in vacanza?</b></summary><p class="muted">Metti in pausa e riattiva al rientro: la consegna riparte dal primo giro utile del tuo comune.</p></details>
-        <details><summary><b>E se il mio gatto cambia dieta?</b></summary><p class="muted">Cambi i prodotti dell'abbonamento in qualsiasi momento. Le diete veterinarie vanno scelte con il tuo veterinario.</p></details>
+        <details><summary><b>E se il mio gatto cambia dieta?</b></summary><p class="muted">Cambi i prodotti dell'abbonamento in qualsiasi momento.</p></details>
         <details><summary><b>Non ci sono quando passate</b></summary><p class="muted">Scrivi nelle note dove lasciare la pappa (vicino, portineria) o scrivici su WhatsApp e spostiamo la consegna.</p></details>
       </div>
     </div>
@@ -648,7 +645,7 @@ function pageInfo() {
   return `${pageHead("Condizioni di vendita e consegna", `Ultimo aggiornamento: ${PRIVACY_DATE}.`)}
   <div class="wrap" style="max-width:820px;padding-bottom:34px"><div class="card pad doc">
     <h2>Chi vende</h2><p>MicioShop è un servizio di <b>${esc(c.name)}</b>${c.sede ? `, con sede in ${esc(c.sede)}` : ""}${c.piva ? `, P.IVA ${esc(c.piva)}` : ""}. Email: ${mail}${st.telefono ? `, telefono ${esc(st.telefono)}` : ""}.</p>
-    <h2>Prezzi e pagamenti</h2><p>Tutti i prezzi sono in euro, IVA inclusa. Il totale mostrato alla conferma è quello che paghi. Dopo l'ordine ti mandiamo un link sicuro per pagare con carta${st.pagamentoAllaConsegna ? "; dove indicato puoi anche pagare alla consegna" : ""}.</p>
+    <h2>Prezzi e pagamenti</h2><p>Tutti i prezzi sono in euro, IVA inclusa. Il totale mostrato alla conferma è quello che paghi. Dopo l'ordine ti mandiamo un link sicuro per pagare in anticipo con carta, Apple Pay o Google Pay. Prepariamo e consegniamo l'ordine solo quando risulta pagato; non accettiamo pagamenti alla consegna. Se il pagamento non arriva entro il giorno prima della consegna, l'ordine passa al primo giro utile dopo il pagamento.</p>
     <h2>Consegne</h2><p>Consegniamo noi, con il nostro furgone, nel giorno fisso del tuo comune, nella fascia ${esc(st.fasciaOraria || "indicata")}. Puoi annullare un ordine gratis fino al giorno prima della consegna da «I miei ordini» o scrivendoci.</p>
     <h2>Abbonamenti</h2><p>Nessun vincolo: puoi saltare una consegna, cambiare prodotti, mettere in pausa o annullare quando vuoi. Ogni consegna dell'abbonamento è un acquisto a sé: le regole sui resi qui sotto valgono per ciascuna.</p>
 
