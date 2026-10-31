@@ -295,23 +295,18 @@ end $$;
 
 do $$ declare t text; begin
   foreach t in array array['gift_orders','payment_events','fulfillment_events','delivery_attempts','audit_events','quote_versions','gift_requests','quotes'] loop
-    execute format('drop trigger if exists %I_no_delete on public.%I', t, t);
     execute format('create trigger %I_no_delete before delete on public.%I for each row execute function public.gift_no_delete()', t, t);
   end loop;
   foreach t in array array['partners','offers','offer_options','gift_requests','quotes','slot_holds','partner_orders'] loop
-    execute format('drop trigger if exists %I_touch on public.%I', t, t);
     execute format('create trigger %I_touch before update on public.%I for each row execute function public.touch_updated()', t, t);
   end loop;
 end $$;
-drop trigger if exists gift_orders_guard on public.gift_orders;
 create trigger gift_orders_guard before update on public.gift_orders for each row execute function public.gift_orders_guard();
-drop trigger if exists quote_items_guard on public.quote_items;
 create trigger quote_items_guard before insert or update or delete on public.quote_items for each row execute function public.quote_items_guard();
 create or replace function public.events_locked_g() returns trigger language plpgsql as $$
 begin raise exception 'Registro non modificabile'; end $$;
 do $$ declare t text; begin
   foreach t in array array['payment_events','fulfillment_events','delivery_attempts','audit_events'] loop
-    execute format('drop trigger if exists %I_locked on public.%I', t, t);
     execute format('create trigger %I_locked before update on public.%I for each row execute function public.events_locked_g()', t, t);
   end loop;
 end $$;
@@ -321,22 +316,15 @@ do $$ declare t text; begin
   foreach t in array array['partners','offers','offer_options','gift_requests','quotes','quote_versions','quote_items','slot_holds','gift_orders',
                            'partner_orders','payment_events','fulfillment_events','delivery_attempts','audit_events','notification_outbox','rate_hits'] loop
     execute format('alter table public.%I enable row level security', t);
-    execute format('drop policy if exists "staff legge" on public.%I', t);
     execute format('create policy "staff legge" on public.%I for select to authenticated using (public.is_manager())', t);
   end loop;
   foreach t in array array['partners','offers','offer_options'] loop
-    execute format('drop policy if exists "staff scrive" on public.%I', t);
     execute format('create policy "staff scrive" on public.%I for insert to authenticated with check (public.is_manager())', t);
-    execute format('drop policy if exists "staff modifica" on public.%I', t);
     execute format('create policy "staff modifica" on public.%I for update to authenticated using (public.is_manager()) with check (public.is_manager())', t);
   end loop;
 end $$;
--- gift_requests: lo staff può aggiornare solo stato, note e assegnazione (le altre colonne via RPC)
-drop policy if exists "staff modifica" on public.gift_requests;
+-- gift_requests: lo staff (solo tecnico/titolare) aggiorna stato, note e assegnazione; rate_hits resta chiusa a tutti (RLS senza regole)
 create policy "staff modifica" on public.gift_requests for update to authenticated using (public.is_manager()) with check (public.is_manager());
-revoke update on public.gift_requests from authenticated;
-grant update (status, staff_notes, assigned_to) on public.gift_requests to authenticated;
-revoke all on public.rate_hits from anon, authenticated;
 
 -- ===== storico pet: le proposte di promozione pet si fermano quando la vetrina è Regali =====
 create or replace function public.promo_refresh() returns integer language plpgsql security definer set search_path = public as $$

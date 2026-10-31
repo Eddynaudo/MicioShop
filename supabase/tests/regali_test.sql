@@ -113,7 +113,7 @@ select pg_temp.esito('offerta pronta → bozza di preventivo automatica (non inv
 select pg_temp.esito('11 anonimo non vede ordini, partner, costi',
   pg_temp.prova(null, 'anon', 'do $x$ begin if (select count(*) from public.partners) + (select count(*) from public.gift_requests) > 0 then raise exception ''visto''; end if; end $x$') is null);
 select pg_temp.esito('11 anonimo non può creare preventivi',
-  pg_temp.prova(null, 'anon', 'select public.gift_quote_build(gen_random_uuid(), ''{}'')') like '%permission denied%');
+  pg_temp.prova(null, 'anon', 'select public.gift_quote_build(gen_random_uuid(), ''{}'')') ~* '(permission denied|permesso negato)');
 select pg_temp.esito('11 autista non vede il cruscotto',
   pg_temp.prova('00000000-0000-0000-0000-0000000000a2', 'authenticated', 'select public.gift_dashboard()') = 'Permesso negato');
 select pg_temp.esito('11 autista non legge i costi dei partner',
@@ -216,7 +216,7 @@ do $$ declare vid uuid; begin
   reset role;
   update public.slot_holds set expires_at = now() - interval '1 minute' where version_id = (select id from qv where name = 'X2');
   update public.gift_orders set pay_deadline = now() - interval '1 minute' where quote_version_id = (select id from qv where name = 'X2');
-  perform public.gift_housekeeping();
+  perform private.gift_housekeeping();
 end $$;
 create temp table ox as select o.* from public.gift_orders o where quote_version_id = (select id from qv where name = 'X2'); grant select on ox to public;
 select pg_temp.esito('8 prenotazione scaduta: fascia liberata e ordine in eccezione',
@@ -276,5 +276,9 @@ select pg_temp.esito('cruscotto: incassi lordi corretti',
    = (select sum(total_cents) from public.gift_orders where paid_cents > 0) - 1000,
   (select public.gift_dashboard() from (select pg_temp.chi('00000000-0000-0000-0000-0000000000a1')) x)::text);
 
+-- le funzioni interne non sono raggiungibili dal sito (schema private non esposto)
+select pg_temp.esito('11 funzioni interne fuori dallo schema pubblico',
+  not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'
+    and p.proname in ('_quote_autobuild','_hit','_audit','_outbox','_quote_totals','gift_housekeeping')));
 select n || '. ' || case when ok then 'OK   ' else 'FALLITO' end || ' ' || test || coalesce('  [' || info || ']', '') from esiti order by n;
 select 'RISULTATO: ' || count(*) filter (where ok) || '/' || count(*) || ' superati' from esiti;

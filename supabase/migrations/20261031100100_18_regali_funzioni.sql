@@ -1,6 +1,9 @@
 -- MicioShop · 18 · Servizio REGALI: funzioni server (il server decide prezzi, date, capacità e permessi)
 -- Nessuna AI: i suggerimenti usano regole deterministiche sul catalogo verificato.
 
+-- Le funzioni interne che scrivono stanno nello schema "private", che il sito non può raggiungere
+create schema if not exists private;
+
 -- ===================== configurazione e date =====================
 create or replace function public._gzone(p_zone text) returns jsonb language sql stable security definer set search_path = public as $$
   select z from jsonb_array_elements(coalesce(public._rcfg()->'zone', '[]')) z where lower(z->>'comune') = lower(btrim(coalesce(p_zone, ''))) limit 1
@@ -60,7 +63,7 @@ begin
   return null;
 end $$;
 
-create or replace function public._hit(p_key text, p_max int, p_window interval) returns void language plpgsql security definer set search_path = public as $$
+create or replace function private._hit(p_key text, p_max int, p_window interval) returns void language plpgsql security definer set search_path = public as $$
 begin
   delete from public.rate_hits where at < now() - interval '1 day';
   if (select count(*) from public.rate_hits where key = p_key and at > now() - p_window) >= p_max then
@@ -68,10 +71,10 @@ begin
   end if;
   insert into public.rate_hits(key) values (p_key);
 end $$;
-create or replace function public._audit(p_entity text, p_id uuid, p_action text, p_detail jsonb default null) returns void language sql security definer set search_path = public as $$
+create or replace function private._audit(p_entity text, p_id uuid, p_action text, p_detail jsonb default null) returns void language sql security definer set search_path = public as $$
   insert into public.audit_events(entity, entity_id, action, detail) values (p_entity, p_id, p_action, p_detail)
 $$;
-create or replace function public._outbox(p_key text, p_channel text, p_to text, p_subject text, p_body text, p_type text, p_id uuid) returns void language sql security definer set search_path = public as $$
+create or replace function private._outbox(p_key text, p_channel text, p_to text, p_subject text, p_body text, p_type text, p_id uuid) returns void language sql security definer set search_path = public as $$
   insert into public.notification_outbox(dedupe_key, channel, to_hint, subject, body, related_type, related_id)
   values (p_key, p_channel, p_to, p_subject, p_body, p_type, p_id) on conflict (dedupe_key) do nothing
 $$;
@@ -224,8 +227,8 @@ begin
   if public._clean_text(p->'recipient'->>'name', 120) is null or public._clean_text(p->'recipient'->>'address', 300) is null then
     raise exception 'Scrivi nome e indirizzo di chi riceve il regalo'; end if;
   if card is not null and not coalesce((p->'card'->>'approved')::boolean, false) then raise exception 'Conferma il testo del biglietto prima di inviare'; end if;
-  perform public._hit('req:' || regexp_replace(v_phone, '\D', '', 'g'), 5, interval '1 hour');
-  perform public._hit('req:all', 60, interval '10 minutes');
+  perform private._hit('req:' || regexp_replace(v_phone, '\D', '', 'g'), 5, interval '1 hour');
+  perform private._hit('req:all', 60, interval '10 minutes');
 
   if p->>'offer_id' is not null and p->>'offer_id' <> '' then
     select * into o from public.offers where id = (p->>'offer_id')::uuid;
@@ -273,17 +276,17 @@ begin
     now(), now(), coalesce((p->>'accept_marketing')::boolean, false))
   returning * into req;
 
-  perform public._audit('gift_request', req.id, 'creata', jsonb_build_object('offer', o.code, 'state', st));
-  perform public._outbox('req-ricevuta-' || req.id, 'whatsapp', 'acquirente', 'Richiesta ' || req.code,
+  perform private._audit('gift_request', req.id, 'creata', jsonb_build_object('offer', o.code, 'state', st));
+  perform private._outbox('req-ricevuta-' || req.id, 'whatsapp', 'acquirente', 'Richiesta ' || req.code,
     'Ciao ' || split_part(req.buyer_name, ' ', 1) || ', abbiamo ricevuto la tua richiesta di regalo ' || req.code || ' per il ' || to_char(req.day, 'DD/MM') ||
     '. Verifichiamo disponibilità e prezzo finale e ti mandiamo la proposta da confermare. Nessun pagamento finché non la approvi. — MicioShop', 'gift_request', req.id);
   -- se ha scelto un'offerta acquistabile subito, prepara la bozza di preventivo: lo staff la controlla e la invia
-  if o.id is not null and st = 'pronto' then perform public._quote_autobuild(req.id); end if;
+  if o.id is not null and st = 'pronto' then perform private._quote_autobuild(req.id); end if;
   return jsonb_build_object('code', req.code, 'token', req.token);
 end $$;
 
 -- ===================== preventivi =====================
-create or replace function public._quote_totals(p_version uuid) returns void language plpgsql security definer set search_path = public as $$
+create or replace function private._quote_totals(p_version uuid) returns void language plpgsql security definer set search_path = public as $$
 declare v public.quote_versions; q public.quotes; r public.gift_requests; c jsonb := public._rcfg(); g bigint; n bigint; t bigint; cost bigint; pay_cost bigint;
 begin
   select * into v from public.quote_versions where id = p_version;
@@ -357,16 +360,16 @@ begin
     values (v_id, i, v_kind, case when v_kind = 'offerta' then o.id end, case when v_kind in ('opzione','confezione') then x.id end, partner, descr, qty, unit, vat, v_cost,
       gross, public._cents_net(gross, vat), gross - public._cents_net(gross, vat), public._clean_text(it->>'override_reason', 200));
   end loop;
-  perform public._quote_totals(v_id);
+  perform private._quote_totals(v_id);
   if (select gross_cents from public.quote_versions where id = v_id) <= 0 then raise exception 'Il totale deve essere maggiore di zero'; end if;
   update public.quotes set status = 'bozza' where id = q.id;
   update public.gift_requests set status = 'in_lavorazione' where id = r.id and status = 'nuova';
-  perform public._audit('quote_version', v_id, 'bozza_creata', jsonb_build_object('request', r.code));
+  perform private._audit('quote_version', v_id, 'bozza_creata', jsonb_build_object('request', r.code));
   return v_id;
 end $$;
 
 -- bozza automatica dall'offerta scelta dal cliente (stesse regole dei preventivi manuali)
-create or replace function public._quote_autobuild(p_request uuid) returns uuid language plpgsql security definer set search_path = public as $$
+create or replace function private._quote_autobuild(p_request uuid) returns uuid language plpgsql security definer set search_path = public as $$
 declare r public.gift_requests; items jsonb := '[]'; oid uuid; q_id uuid; v_id uuid; c jsonb := public._rcfg();
 begin
   select * into r from public.gift_requests where id = p_request;
@@ -391,7 +394,7 @@ begin
     union all select 'servizio', null, null, null, 'Servizio e cura del regalo', (c->>'servizioCent')::bigint, coalesce((c->>'ivaServizi')::numeric, 22), 0, 3 where coalesce((c->>'servizioCent')::int, 0) > 0
     union all select 'consegna', null, null, null, 'Consegna a ' || r.zone, (public._gzone(r.zone)->>'consegnaCent')::bigint, coalesce((c->>'ivaServizi')::numeric, 22), 0, 4
   ) t order by t.ord;
-  perform public._quote_totals(v_id);
+  perform private._quote_totals(v_id);
   update public.quotes set current_version = 0 where id = q_id;
   return v_id;
 end $$;
@@ -425,9 +428,9 @@ begin
   body := 'Ciao ' || split_part(r.buyer_name, ' ', 1) || ', ecco la proposta per il tuo regalo (' || q.code || ' v' || v.version || '): totale ' || public._eur(v.gross_cents) ||
     ' tutto compreso, consegna il ' || to_char(v.day, 'DD/MM') || '. Valida fino al ' || to_char(v.valid_until at time zone 'Europe/Rome', 'DD/MM HH24:MI') ||
     '. Guardala e confermala qui: {LINK}' || case when v.over_budget then ' (supera il budget che avevi indicato: te lo segnaliamo nella proposta)' else '' end || ' — MicioShop';
-  perform public._outbox('preventivo-' || v.id, 'whatsapp', 'acquirente', 'Proposta ' || q.code, body, 'quote_version', v.id);
-  if r.buyer_email is not null then perform public._outbox('preventivo-mail-' || v.id, 'email', 'acquirente', 'La proposta per il tuo regalo · ' || q.code, body, 'quote_version', v.id); end if;
-  perform public._audit('quote_version', v.id, 'inviata', jsonb_build_object('override', ov, 'gross', v.gross_cents, 'margin', v.margin_cents));
+  perform private._outbox('preventivo-' || v.id, 'whatsapp', 'acquirente', 'Proposta ' || q.code, body, 'quote_version', v.id);
+  if r.buyer_email is not null then perform private._outbox('preventivo-mail-' || v.id, 'email', 'acquirente', 'La proposta per il tuo regalo · ' || q.code, body, 'quote_version', v.id); end if;
+  perform private._audit('quote_version', v.id, 'inviata', jsonb_build_object('override', ov, 'gross', v.gross_cents, 'margin', v.margin_cents));
   return jsonb_build_object('token', v.token, 'body', body);
 end $$;
 
@@ -478,7 +481,7 @@ begin
   for it in select o2, pa from public.quote_items i join public.offers o2 on o2.id = i.offer_id join public.partners pa on pa.id = o2.partner_id where i.version_id = v.id loop
     if public._offer_state(it.o2, it.pa) is null or coalesce(public._offer_date_block(it.o2, it.pa, v.zone, v.day, v.band, v.id) not in ('preavviso') or v.override_reason is null, false) and public._offer_date_block(it.o2, it.pa, v.zone, v.day, v.band, v.id) is not null then
       update public.quotes set status = 'da_verificare' where id = q.id;
-      perform public._audit('quote_version', v.id, 'accettazione_bloccata', jsonb_build_object('offerta', (it.o2).code));
+      perform private._audit('quote_version', v.id, 'accettazione_bloccata', jsonb_build_object('offerta', (it.o2).code));
       raise exception 'Un elemento della proposta non è più disponibile per quella data: ti mandiamo noi un''alternativa da approvare';
     end if;
   end loop;
@@ -510,8 +513,8 @@ begin
   update public.quotes set status = 'accettato' where id = q.id;
   update public.gift_requests set status = 'accettata' where id = r.id;
   insert into public.fulfillment_events(gift_order_id, kind, to_status, reason) values (o.id, 'creato', 'da_confermare', 'Proposta accettata dal cliente');
-  perform public._audit('gift_order', o.id, 'creato', jsonb_build_object('version', v.id, 'hold_until', v_exp));
-  perform public._outbox('ordine-' || o.id, 'whatsapp', 'acquirente', 'Ordine ' || o.code,
+  perform private._audit('gift_order', o.id, 'creato', jsonb_build_object('version', v.id, 'hold_until', v_exp));
+  perform private._outbox('ordine-' || o.id, 'whatsapp', 'acquirente', 'Ordine ' || o.code,
     'Grazie ' || split_part(r.buyer_name, ' ', 1) || '! Il tuo regalo ' || o.code || ' è riservato fino al ' || to_char(v_exp at time zone 'Europe/Rome', 'DD/MM HH24:MI') ||
     '. Ti mandiamo adesso il link per pagare ' || public._eur(o.total_cents) || ': lo prepariamo appena risulta pagato. — MicioShop', 'gift_order', o.id);
   return jsonb_build_object('code', o.code, 'token', o.token);
@@ -555,7 +558,7 @@ begin
   if l !~ '^https://[^\s<>"]+$' then raise exception 'Incolla un link https valido'; end if;
   update public.gift_orders set pay_link = l where id = p_order and payment_status in ('in_attesa','fallito','non_pagato');
   if not found then raise exception 'Ordine non trovato o già pagato'; end if;
-  perform public._audit('gift_order', p_order, 'link_pagamento', null);
+  perform private._audit('gift_order', p_order, 'link_pagamento', null);
 end $$;
 
 -- pagamento verificato dallo staff sul pannello del provider (il redirect o uno screenshot non bastano)
@@ -581,14 +584,14 @@ begin
     update public.slot_holds set status = 'confermata' where id = h.id;
     update public.gift_orders set fulfillment_status = 'confermato', exception = null where id = o.id;
     insert into public.fulfillment_events(gift_order_id, kind, from_status, to_status, reason) values (o.id, 'stato', 'da_confermare', 'confermato', 'Pagato entro la scadenza');
-    perform public._outbox('pagato-' || o.id, 'whatsapp', 'acquirente', 'Pagamento ricevuto',
+    perform private._outbox('pagato-' || o.id, 'whatsapp', 'acquirente', 'Pagamento ricevuto',
       'Pagamento ricevuto per ' || o.code || ': il regalo è confermato per il ' || to_char(o.day, 'DD/MM') || '. — MicioShop', 'gift_order', o.id);
   else
     -- pagato dopo la scadenza della prenotazione: nessuna promessa automatica, va in coda eccezioni
     update public.gift_orders set exception = 'pagamento_dopo_scadenza' where id = o.id;
     insert into public.fulfillment_events(gift_order_id, kind, reason) values (o.id, 'eccezione', 'Pagamento arrivato dopo la scadenza della prenotazione');
   end if;
-  perform public._audit('gift_order', o.id, 'pagato', jsonb_build_object('amount', p_amount, 'ref', ref));
+  perform private._audit('gift_order', o.id, 'pagato', jsonb_build_object('amount', p_amount, 'ref', ref));
   select * into o from public.gift_orders where id = o.id;
   return jsonb_build_object('payment_status', o.payment_status, 'fulfillment_status', o.fulfillment_status, 'exception', o.exception);
 end $$;
@@ -614,7 +617,7 @@ begin
     insert into public.fulfillment_events(gift_order_id, kind, reason) values (o.id, 'eccezione', 'Chiusa: ' || why);
   else raise exception 'Azione non valida';
   end if;
-  perform public._audit('gift_order', o.id, 'eccezione_risolta', jsonb_build_object('azione', p_action, 'motivo', why));
+  perform private._audit('gift_order', o.id, 'eccezione_risolta', jsonb_build_object('azione', p_action, 'motivo', why));
   select * into o from public.gift_orders where id = o.id;
   return to_jsonb(o) - 'snapshot';
 end $$;
@@ -634,7 +637,7 @@ begin
   update public.gift_orders set refunded_cents = refunded_cents + p_amount,
     payment_status = case when refunded_cents + p_amount = paid_cents then 'rimborsato' else 'parzialmente_rimborsato' end where id = o.id;
   insert into public.fulfillment_events(gift_order_id, kind, reason) values (o.id, 'rimborso', public._eur(p_amount) || ' · ' || why);
-  perform public._audit('gift_order', o.id, 'rimborso', jsonb_build_object('amount', p_amount, 'motivo', why));
+  perform private._audit('gift_order', o.id, 'rimborso', jsonb_build_object('amount', p_amount, 'motivo', why));
   select * into o from public.gift_orders where id = o.id;
   return jsonb_build_object('payment_status', o.payment_status, 'refunded_cents', o.refunded_cents);
 end $$;
@@ -664,7 +667,7 @@ begin
     update public.partner_orders set status = 'annullato' where gift_order_id = o.id and status in ('richiesto','accettato','pronto');
   end if;
   insert into public.fulfillment_events(gift_order_id, kind, from_status, to_status, reason) values (o.id, 'stato', o.fulfillment_status, p_to, why);
-  perform public._audit('gift_order', o.id, 'stato', jsonb_build_object('da', o.fulfillment_status, 'a', p_to, 'override', p_override, 'motivo', why));
+  perform private._audit('gift_order', o.id, 'stato', jsonb_build_object('da', o.fulfillment_status, 'a', p_to, 'override', p_override, 'motivo', why));
   return jsonb_build_object('fulfillment_status', p_to);
 end $$;
 
@@ -689,7 +692,7 @@ begin
   if not public.is_manager() then raise exception 'Permesso negato'; end if;
   if p_driver is not null and not exists (select 1 from public.profiles where id = p_driver and active) then raise exception 'Autista non valido'; end if;
   update public.gift_orders set driver_id = p_driver where id = p_order;
-  perform public._audit('gift_order', p_order, 'autista', jsonb_build_object('driver', p_driver));
+  perform private._audit('gift_order', p_order, 'autista', jsonb_build_object('driver', p_driver));
 end $$;
 
 create or replace function public.gift_order_note(p_order uuid, p jsonb) returns void language plpgsql security definer set search_path = public as $$
@@ -771,7 +774,7 @@ begin
 end $$;
 
 -- ===================== pulizia automatica: prenotazioni e proposte scadute =====================
-create or replace function public.gift_housekeeping() returns jsonb language plpgsql security definer set search_path = public as $$
+create or replace function private.gift_housekeeping() returns jsonb language plpgsql security definer set search_path = public as $$
 declare a int; b int; c int;
 begin
   if auth.uid() is not null and not public.is_manager() then raise exception 'Permesso negato'; end if;
@@ -787,22 +790,8 @@ begin
   update public.quotes q set status = 'scaduto' where status = 'pronto' and not exists (select 1 from public.quote_versions v where v.quote_id = q.id and v.status = 'pronto');
   return jsonb_build_object('fasce_liberate', a, 'ordini_scaduti', b, 'preventivi_scaduti', c);
 end $$;
-select cron.schedule('regali-pulizia', '*/10 * * * *', 'select public.gift_housekeeping()');
+select cron.schedule('regali-pulizia', '*/10 * * * *', 'select private.gift_housekeeping()');
 
 -- ===================== permessi di esecuzione =====================
--- funzioni interne che scrivono: mai richiamabili da fuori
-revoke execute on function public._quote_autobuild(uuid), public._hit(text, int, interval), public._audit(text, uuid, text, jsonb),
-  public._outbox(text, text, text, text, text, text, uuid), public._quote_totals(uuid), public.gift_housekeeping() from public, anon, authenticated;
--- funzioni dello staff: niente accesso anonimo (dentro controllano comunque il ruolo)
-revoke execute on function public.gift_quote_build(uuid, jsonb), public.gift_quote_send(uuid, text), public.gift_set_paylink(uuid, text),
-  public.gift_mark_paid(uuid, bigint, text, text), public.gift_resolve_exception(uuid, text, text, date, text), public.gift_refund(uuid, bigint, text, text),
-  public.gift_order_transition(uuid, text, text, boolean), public.gift_delivery_attempt(uuid, text, text), public.gift_assign_driver(uuid, uuid),
-  public.gift_order_note(uuid, jsonb), public.gift_partner_order(uuid, uuid, text, bigint, text), public.outbox_set(uuid, text),
-  public.driver_gift_jobs(date), public.gift_dashboard(date) from public, anon;
-grant execute on function public.gift_quote_build(uuid, jsonb), public.gift_quote_send(uuid, text), public.gift_set_paylink(uuid, text),
-  public.gift_mark_paid(uuid, bigint, text, text), public.gift_resolve_exception(uuid, text, text, date, text), public.gift_refund(uuid, bigint, text, text),
-  public.gift_order_transition(uuid, text, text, boolean), public.gift_delivery_attempt(uuid, text, text), public.gift_assign_driver(uuid, uuid),
-  public.gift_order_note(uuid, jsonb), public.gift_partner_order(uuid, uuid, text, bigint, text), public.outbox_set(uuid, text),
-  public.driver_gift_jobs(date), public.gift_dashboard(date) to authenticated;
-grant execute on function public.gift_config(), public.gift_catalog(), public.gift_suggest(jsonb), public.gift_request_create(jsonb),
-  public.quote_view(text), public.quote_accept(text, jsonb), public.gift_track(text), public.my_gifts() to anon, authenticated;
+-- Le funzioni interne sono nello schema "private" (non esposto). Le funzioni dello staff controllano il ruolo all'inizio
+-- (is_manager / autista assegnato); quelle pubbliche espongono solo dati non riservati.
