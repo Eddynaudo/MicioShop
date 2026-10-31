@@ -139,6 +139,7 @@ const zoneDays = z => (z.giorni || []).map(d => DAYS[d]).join(" e ");
 
 /* ===== carrello ===== */
 /* Sezione cane: si accende e spegne dall'area staff (Impostazioni o Magazzino). Lo staff negli ordini telefonici la vede sempre. */
+const isRegali = () => S.settings.businessLine === "regali" && !!window.Regali;
 const dogOn = () => S.settings.caneAttivo !== false || !!S.phoneOrder;
 function saveCart() { LS.set("ms_cart", S.cart); LS.set("ms_sub", S.sub); updateCartBadge(); }
 function qtyOf(id) { return (S.cart.find(l => l.id === id) || {}).qty || 0; }
@@ -474,7 +475,7 @@ function setPhoneOrder(on) {
 }
 function renderPhoneBar() {
   $("#phonebar").innerHTML = S.phoneOrder ? `<div class="phonebar">📞 Stai inserendo un ordine telefonico · <button class="lnk" data-act="phoneoff">Annulla</button></div>`
-    : (S.ready && !shopOpen() ? `<div class="phonebar launch">🚀 MicioShop apre a breve · <a href="#/avvio">lascia il contatto e ricevi −${esc(S.settings.scontoBenvenuto || 10)}% sul primo ordine</a></div>` : "");
+    : (S.ready && !isRegali() && !shopOpen() ? `<div class="phonebar launch">🚀 MicioShop apre a breve · <a href="#/avvio">lascia il contatto e ricevi −${esc(S.settings.scontoBenvenuto || 10)}% sul primo ordine</a></div>` : "");
 }
 const AUTH_ERR = [[/invalid login/i, "Email o password non corretti"], [/already registered|already been registered/i, "Questa email è già registrata: accedi"],
   [/not confirmed/i, "Conferma prima la tua email: controlla la posta"], [/rate limit|too many/i, "Troppi tentativi: riprova tra qualche minuto"],
@@ -695,6 +696,7 @@ function pageInfo() {
 function pagePrivacy() {
   const c = company(), mail = `<a href="mailto:${esc(c.mail)}">${esc(c.mail)}</a>`;
   return `${pageHead("Informativa privacy", `Ai sensi degli articoli 13 e 14 del Regolamento (UE) 2016/679 (GDPR). Ultimo aggiornamento: ${PRIVACY_DATE}.`)}
+  ${isRegali() ? `<div class="wrap" style="max-width:820px"><div class="note warn" style="margin-bottom:12px">Bozza da validare con un consulente privacy prima del lancio del servizio Regali.</div></div>` : ""}
   <div class="wrap" style="max-width:820px;padding-bottom:34px"><div class="card pad doc">
     <h2>1. Titolare del trattamento</h2>
     <p><b>${esc(c.name)}</b>${c.sede ? `<br>Sede: ${esc(c.sede)}` : ""}${c.piva ? `<br>P.IVA ${esc(c.piva)}` : ""}<br>Email: ${mail}</p>
@@ -708,6 +710,8 @@ function pagePrivacy() {
       <li><b>Comunicazioni</b> che ci invii per telefono, WhatsApp o email.</li>
       <li><b>Account cliente</b>, se ti iscrivi: email e password (la password è conservata solo in forma cifrata dal fornitore del servizio di accesso), dati di consegna e preferenze.</li>
       <li><b>Lista d'attesa</b>, se lasci un recapito prima dell'apertura: nome, cellulare o email, comune.</li>
+      ${isRegali() ? `<li><b>Regali:</b> le preferenze che indichi (occasione, gusti, cose da evitare, budget), il testo del biglietto e la firma, eventuali dati per la fattura.</li>
+      <li><b>Dati di chi riceve il regalo</b>, forniti da chi acquista: nome, indirizzo, telefono (facoltativo), indicazioni per la consegna. Li usiamo solo per consegnare, non per promozioni; chi riceve può esercitare i suoi diritti scrivendoci (art. 14 GDPR).</li>` : ""}
     </ul>
     <h2>3. Perché li trattiamo e su quale base</h2>
     <ol class="lett" type="a">
@@ -723,6 +727,7 @@ function pagePrivacy() {
     <h2>5. Chi può vedere i dati</h2>
     <ul>
       <li>Il personale autorizzato di ${esc(c.name)} e gli autisti, ciascuno solo per le consegne a lui assegnate.</li>
+      ${isRegali() ? `<li>I negozi partner che preparano il regalo ricevono solo ciò che serve a prepararlo (contenuto e data), non i tuoi contatti.</li>` : ""}
       <li>I fornitori che ci aiutano a erogare il servizio, nominati responsabili del trattamento (art. 28): Supabase (database e accesso dello staff), GitHub (pubblicazione del sito), il nostro consulente fiscale e, quando attivo, il gestore dei pagamenti con carta.</li>
       <li>Autorità pubbliche, solo se previsto dalla legge.</li>
     </ul>
@@ -753,6 +758,8 @@ const STORAGE_ITEMS = [
   ["ms_sub", "Scelta «abbonamento» e frequenza nel carrello", "Finché la cambi"],
   ["ms_me", "Dati di consegna, solo se spunti «Ricorda i miei dati»", "Finché li cancelli"],
   ["ms_orders, ms_subs", "Codici per mostrarti «I miei ordini» su questo telefono", "Finché li cancelli"],
+  ["ms_gift_draft", "Bozza del regalo che stai creando, per non perdere i dati se chiudi la pagina", "Finché invii la richiesta o ricominci"],
+  ["ms_gift_links", "Link ai tuoi regali, per ritrovarli in «I miei regali» su questo dispositivo", "Finché li cancelli"],
   ["ms_cookie", "Ricorda che hai letto l'avviso sui cookie", "12 mesi"],
   ["ms_last, ms_phone", "Riepilogo dell'ultimo ordine (memoria della scheda)", "Fino alla chiusura della scheda"],
   ["ms-cliente", "Accesso al tuo account cliente, se ti iscrivi", "Finché esci dall'account"],
@@ -800,6 +807,7 @@ function gdprPanel() {
     <p class="tiny muted" style="margin-top:12px">Titolare: ${esc(c.name)}${c.piva ? ` · P.IVA ${esc(c.piva)}` : ""} · <a href="mailto:${esc(c.mail)}">${esc(c.mail)}</a></p>`, { noFocus: true });
 }
 function footer() {
+  if (isRegali()) return window.Regali.footer();
   const st = S.settings, wa = digits(st.whatsapp), c = company();
   return `<div class="wrap">
     <div><a class="brand" href="#/"><img src="img/logo.webp" alt="" width="64" height="64"><b>Micio<span>Shop</span></b></a><p class="muted" style="margin-top:10px;max-width:30em">${esc(st.slogan || "")} Recco, Santa Margherita, Rapallo, Chiavari, Lavagna e Sestri Levante.</p></div>
@@ -852,7 +860,7 @@ function pageAccount(arg) {
       <button class="btn btn-pri btn-block" data-act="newpw">Salva la password</button></form></div>`;
   if (!S.cust) {
     const reg = arg === "iscriviti";
-    return `${pageHead(reg ? "Iscriviti a MicioShop" : "Accedi", reg ? "Con l'account ritrovi ordini e abbonamenti su ogni dispositivo, e sei il primo a sapere di promozioni e sconti." : "Bentornato! Accedi per vedere ordini, abbonamenti e i tuoi dati.")}
+    return `${pageHead(reg ? "Iscriviti a MicioShop" : "Accedi", reg ? isRegali() ? "Con l'account ritrovi i tuoi regali su ogni dispositivo e ricompili i dati più in fretta." : "Con l'account ritrovi ordini e abbonamenti su ogni dispositivo, e sei il primo a sapere di promozioni e sconti." : "Bentornato! Accedi per vedere ordini, abbonamenti e i tuoi dati.")}
     <div class="wrap" style="max-width:520px;padding-bottom:34px">
       <div class="species"><a href="#/account" class="${!reg ? "on" : ""}">Accedi</a><a href="#/account/iscriviti" class="${reg ? "on" : ""}">Iscriviti</a></div>
       <form class="card pad" novalidate>
@@ -871,10 +879,11 @@ function pageAccount(arg) {
   const c = S.cust, st = S.settings, subs = (c.subscriptions || []).filter(x => x.status !== "annullato"), ords = c.orders || [];
   return `${pageHead(`Ciao ${esc(c.name.split(" ")[0])}!`, esc(c.email || ""))}
   <div class="wrap" style="max-width:820px;padding-bottom:34px">
-    ${c.welcome_code && !ords.length ? `<div class="note ok" style="margin-bottom:14px">🎁 Il tuo sconto nuovo cliente: codice <b>${esc(c.welcome_code)}</b>, −${esc(st.scontoBenvenuto || 10)}% sul primo ordine.</div>` : ""}
+    ${isRegali() ? window.Regali.accountExtra() : ""}
+    ${!isRegali() && c.welcome_code && !ords.length ? `<div class="note ok" style="margin-bottom:14px">🎁 Il tuo sconto nuovo cliente: codice <b>${esc(c.welcome_code)}</b>, −${esc(st.scontoBenvenuto || 10)}% sul primo ordine.</div>` : ""}
     ${subs.length ? `<h2 style="font-size:1.3rem">Abbonamenti</h2>${subs.map(subCard).join("")}` : ""}
-    <h2 style="font-size:1.3rem;margin-top:10px">I tuoi ordini</h2>
-    ${ords.length ? ords.map(orderCard).join("") : `<div class="card pad muted">Nessun ordine per ora.</div>`}
+    ${isRegali() && !ords.length ? "" : `<h2 style="font-size:1.3rem;margin-top:10px">${isRegali() ? "Ordini del negozio pet" : "I tuoi ordini"}</h2>
+    ${ords.length ? ords.map(orderCard).join("") : `<div class="card pad muted">Nessun ordine per ora.</div>`}`}
     <h2 style="font-size:1.3rem;margin-top:22px">I tuoi dati</h2>
     <form class="card pad" novalidate>
       <div class="row"><label class="f"><span>Nome e cognome</span><input class="in" id="me_name" value="${esc(c.name)}"></label><label class="f"><span>Cellulare</span><input class="in" id="me_phone" type="tel" value="${esc(c.phone || "")}"></label></div>
@@ -892,7 +901,7 @@ function pageAccount(arg) {
 function adminTheme() { try { return localStorage.getItem("ms_admin_tema") === "chiaro" ? "light" : "dark"; } catch { return "dark"; } }
 function applyAdmin(on) {
   const h = document.documentElement;
-  if (on) { h.dataset.admin = "1"; h.dataset.theme = adminTheme(); } else { delete h.dataset.admin; delete h.dataset.theme; }
+  if (on) { h.dataset.admin = "1"; h.dataset.theme = adminTheme(); delete h.dataset.line; } else { delete h.dataset.admin; delete h.dataset.theme; if (S.ready && isRegali()) h.dataset.line = "regali"; }
   const b = $("#themebtn"); if (b) b.innerHTML = h.dataset.theme === "dark" ? "☀️ <span>Chiaro</span>" : "🌙 <span>Scuro</span>";
   const br = $(".brand"); if (br) br.setAttribute("href", on ? "#/staff" : "#/");
   const m = document.querySelector("meta[name=theme-color]"); if (m) m.content = on && h.dataset.theme === "dark" ? "#121016" : "#0b4fb3";
@@ -905,6 +914,7 @@ async function render() {
   const isNew = S.lastHash !== location.hash; S.lastHash = location.hash;
   document.body.dataset.page = r.page;
   applyAdmin(r.page === "staff");
+  if (S.ready && isRegali() && r.page !== "staff") { $$("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === r.page)); await window.Regali.render(r, isNew); return; }
   const dog = !S.ready || dogOn(); document.documentElement.toggleAttribute("data-nocane", !dog);
   if (!dog && S.ready) {
     if (r.page === "cane" || (r.page === "p" && S.byId[r.arg]?.species === "cane")) { location.replace("#/gatto"); return; }
@@ -1035,7 +1045,7 @@ const ACT = {
 };
 document.addEventListener("click", e => {
   const el = e.target.closest("[data-act]"); if (!el) return;
-  const fn = ACT[el.dataset.act] || (window.Staff && window.Staff.ACT[el.dataset.act]);
+  const fn = ACT[el.dataset.act] || (window.Staff && window.Staff.ACT[el.dataset.act]) || (window.Regali && window.Regali.ACT[el.dataset.act]);
   if (!fn) return;
   if (el.tagName === "BUTTON" || el.dataset.act === "nomin") e.preventDefault();
   fn(el, e);
@@ -1075,6 +1085,7 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.installEvt 
   });
   try { await loadCatalog(); }
   catch (e) { $("#app").innerHTML = `<div class="wrap empty"><div class="big">😿</div><h2>Non riusciamo a caricare il negozio</h2><p>${esc(errMsg(e))}</p><button class="btn btn-lilac" onclick="location.reload()">Riprova</button></div>`; return; }
+  if (isRegali()) window.Regali.setup();
   $("#foot").innerHTML = footer();
   renderPhoneBar(); loadCustomer();
   const wa = digits(S.settings.whatsapp); if (wa) { const a = $("#wa"); a.href = `https://wa.me/${wa}`; a.hidden = false; }

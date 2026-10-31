@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>MicioShop · La pappa del tuo micio, portata fino in casa</title>
-<meta name="description" content="Cibo, lettiera e snack per gatti (e qualcosa per il cane) consegnati fino in casa a Recco, Santa Margherita, Rapallo, Chiavari, Lavagna e Sestri Levante. Anche in abbonamento.">
-<meta name="theme-color" content="#0b4fb3">
+<title>MicioShop · Regali personalizzati e sorprese a domicilio</title>
+<meta name="description" content="Tu scegli il pensiero, noi curiamo il regalo: regali personalizzati con biglietto e consegna a domicilio a Chiavari e Lavagna. Prezzo finale chiaro prima di pagare.">
+<meta name="theme-color" content="#16355f">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
@@ -13,14 +13,14 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="MicioShop">
 <meta property="og:type" content="website">
-<meta property="og:title" content="MicioShop · La pappa del tuo micio, portata fino in casa">
-<meta property="og:description" content="Consegna in casa nel Tigullio, con giri fissi e abbonamento che si rinnova da solo.">
+<meta property="og:title" content="MicioShop · Regali personalizzati e sorprese a domicilio">
+<meta property="og:description" content="Tu scegli il pensiero. Noi curiamo il regalo. Consegna a Chiavari e Lavagna.">
 <meta property="og:image" content="https://www.micioshop.com/img/og.jpg">
 <meta property="og:url" content="https://www.micioshop.com/">
 <link rel="preload" as="font" type="font/woff2" href="fonts/fredoka-latin-600-normal.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="fonts/nunito-latin-400-normal.woff2" crossorigin>
-<link rel="preload" as="image" href="img/hero-900.webp" imagesrcset="img/hero-900.webp 900w, img/hero-1600.webp 1600w" imagesizes="(max-width:900px) 100vw, 560px">
-<link rel="stylesheet" href="css/app.css?v=11">
+<link rel="preload" as="font" type="font/woff2" href="fonts/fraunces-latin-500-normal.woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css?v=12">
 </head>
 <body>
 <div id="phonebar"></div>
@@ -48,7 +48,7 @@
   </div>
 </header>
 
-<main id="app" tabindex="-1"><div class="loading"><span class="spin"></span> Un attimo, prepariamo la pappa…</div></main>
+<main id="app" tabindex="-1"><div class="loading"><span class="spin"></span> Un attimo…</div></main>
 
 <footer class="foot" id="foot"></footer>
 
@@ -65,8 +65,10 @@
 </a>
 
 <script src="vendor/supabase.js"></script>
-<script src="js/app.js?v=11"></script>
-<script src="js/staff.js?v=11"></script>
+<script src="js/app.js?v=12"></script>
+<script src="js/regali.js?v=12"></script>
+<script src="js/staff-regali.js?v=12"></script>
+<script src="js/staff.js?v=12"></script>
 <script>
   if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
