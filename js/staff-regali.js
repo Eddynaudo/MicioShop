@@ -70,7 +70,7 @@ window.StaffRegali = function (ctx) {
       sb.from("offers").select("id,code,title,price_cents,cost_cents,vat_rate,availability,published,partner_id,category,includes_wrap").order("title").then(ok),
       sb.from("offer_options").select("*").eq("active", true).order("sort").then(ok)
     ]);
-    cache.offers = offers; cache.opts = opts;
+    cache.offers = offers; cache.opts = opts; cache.req = r;
     const chosen = offers.find(o => o.id === r.chosen_offer_id), pr = r.prefs || {};
     const list = a => (a || []).length ? a.join(", ") : "—";
     const m = modal(`${mh(`Richiesta ${esc(r.code)}`, `${esc(G.REQ[r.status])} · ricevuta ${fmtDT(r.created_at)}`)}
@@ -98,6 +98,12 @@ window.StaffRegali = function (ctx) {
         <div class="row" style="gap:8px"><button class="btn btn-ghost btn-sm" style="flex:0" data-act="rgreqsave" data-id="${r.id}">Salva note</button>
           ${["nuova", "in_lavorazione", "preventivo_inviato"].includes(r.status) ? `<button class="btn btn-bad btn-sm" style="flex:0" data-act="rgreqclose" data-id="${r.id}">Chiudi richiesta</button>` : ""}</div></div>
       </div>
+      ${G.aiOn() && (S.settings.regali.ai || {}).staff !== false ? `<div class="rg-aibox"><h3>✦ Assistente</h3>
+        <p class="small muted">Riassume la richiesta, cerca nel catalogo e scrive bozze di messaggi. Non cambia prezzi, non invia nulla e non vede telefoni, email o indirizzi.</p>
+        <div class="row" style="gap:8px;justify-content:flex-start;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" style="flex:0" data-act="rgaibrief" data-id="${r.id}">Analizza la richiesta</button>
+          <input class="in" id="rg_aipurp" maxlength="300" placeholder="Messaggio per… (es. chiedere il colore preferito)" style="flex:1;min-width:200px">
+          <button class="btn btn-ghost btn-sm" style="flex:0" data-act="rgaimsg" data-id="${r.id}">Scrivi messaggio</button></div>
+        <div id="rg_aiout"></div></div>` : ""}
       <h3 style="margin-top:16px">Proposte</h3>
       ${vs.length ? vs.map(v => versionBox(v, r)).join("") : `<p class="muted small">Ancora nessuna proposta.</p>`}
       ${["nuova", "in_lavorazione", "preventivo_inviato"].includes(r.status) ? `<div id="qb" class="card pad" style="margin-top:12px">${builder(r, vs[0])}</div>` : ""}`, { wide: true, noFocus: true });
@@ -161,6 +167,7 @@ window.StaffRegali = function (ctx) {
     m.addEventListener("click", e => {
       const a = e.target.closest("[data-qadd]"); if (a) { cache.rows.push({ kind: a.dataset.qadd, qty: 1, vat: 22 }); draw(); }
       const d = e.target.closest("[data-qdel]"); if (d) { cache.rows.splice(+d.dataset.qdel, 1); draw(); }
+      const q = e.target.closest("[data-qaioffer]"); if (q) { cache.rows.unshift({ kind: "offerta", offer_id: q.dataset.qaioffer, qty: 1 }); draw(); toast("Aggiunta alla bozza: controlla e salva"); }
     });
     m.addEventListener("input", e => {
       const f = e.target.dataset.qf; if (!f) return; const i = +e.target.closest(".rg-qrow").dataset.i, x = cache.rows[i];
@@ -512,10 +519,11 @@ window.StaffRegali = function (ctx) {
   }
 
   /* =========== REGOLE REGALI =========== */
-  let RC = null;
+  let RC = null, RU = null;
   async function vRegole() {
     const s = ok(await sb.from("settings").select("data").eq("id", 1).maybeSingle()).data;
     RC = JSON.parse(JSON.stringify(s.regali || {})); RC._line = s.businessLine || "pet";
+    try { RU = await rpc("ai_usage"); } catch (e) { RU = null; }
     return rulesForm();
   }
   function rulesForm() {
@@ -538,11 +546,22 @@ window.StaffRegali = function (ctx) {
         <div class="row">${n("budgetMinCent", "Budget minimo €", "", 1)}${n("budgetMaxCent", "Budget massimo automatico €", "Oltre: proposta su misura", 1)}${n("validitaPreventivoOre", "Validità proposta (ore)")}${n("pagamentoEntroOre", "Pagare entro (ore dall'accettazione)")}</div>
         <div class="row">${n("margineMinPct", "Margine minimo %")}${n("margineMinCent", "Margine minimo €", "", 1)}${n("costoPagamentoPct", "Commissione pagamento %", "Per stimare il margine")}${n("costoLogisticaCent", "Costo logistica € per ordine", "", 1)}</div>
         <div class="row">${n("verificaMaxGiorni", "Una verifica vale (giorni)", "Poi l'offerta torna «da confermare»")}${n("maxPuntiRitiro", "Punti di ritiro max per regalo")}</div></div>
+      <div class="card pad block"><h3>✦ Assistente IA</h3>
+        <label class="check"><input type="checkbox" data-rab="attiva" ${c.ai?.attiva ? "checked" : ""}> <b>Attiva l'assistente</b> (racconto dei gusti, ordine delle proposte, testi del biglietto)</label>
+        <label class="check"><input type="checkbox" data-rab="staff" ${c.ai?.staff !== false ? "checked" : ""}> Aiuto allo staff nelle richieste (riassunto, offerte dal catalogo, bozze di messaggi)</label>
+        <div class="row"><label class="f"><span>Modello</span><input class="in" data-ra="modello" value="${esc(c.ai?.modello || "claude-haiku-5-5")}"><small>Veloce ed economico: claude-haiku-5-5</small></label>
+          <label class="f"><span>Richieste max al mese</span><input class="in" type="number" min="0" data-ra="maxMese" value="${esc(c.ai?.maxMese ?? 1500)}"><small>Tetto di spesa</small></label>
+          <label class="f"><span>Richieste max per cliente all'ora</span><input class="in" type="number" min="1" data-ra="maxOraCliente" value="${esc(c.ai?.maxOraCliente ?? 12)}"></label></div>
+        ${RU ? `<p class="small">Questo mese: <b>${RU.mese}</b> richieste${RU.errori ? ` (${RU.errori} non riuscite)` : ""} · token ${RU.input_tokens} in / ${RU.output_tokens} out${RU.ultimo_errore ? ` · ultimo errore: «${esc(RU.ultimo_errore)}»` : ""}</p>` : ""}
+        <p class="small muted">La chiave Anthropic si inserisce solo in Supabase → Edge Functions → Secrets (nome ANTHROPIC_API_KEY), mai qui. L'assistente non decide prezzi, disponibilità né pagamenti e non riceve telefoni, email o indirizzi.</p></div>
       <div class="sbar"><button class="btn btn-pri" data-act="rgrsave">Salva le regole</button></div>`;
   }
   function readRules() {
     $$("[data-rc]").forEach(el => { RC[el.dataset.rc] = el.dataset.eur ? toCents(el.value || 0) : (el.value === "" ? null : Number(el.value)); });
     $$("[data-rcb]").forEach(el => { RC[el.dataset.rcb] = el.checked; });
+    RC.ai = RC.ai || {};
+    $$("[data-rab]").forEach(el => { RC.ai[el.dataset.rab] = el.checked; });
+    $$("[data-ra]").forEach(el => { RC.ai[el.dataset.ra] = el.type === "number" ? Math.max(0, Number(el.value || 0)) : el.value.trim(); });
     $$("[data-rz][data-k]").forEach(el => { const z = RC.zone[+el.dataset.rz], k = el.dataset.k; z[k] = k === "consegnaCent" ? toCents(el.value || 0) : k === "esclusioni" ? el.value.split(",").map(x => x.trim()).filter(Boolean) : el.value.trim(); });
     RC.zone.forEach((z, i) => { z.giorni = $$(`[data-rz="${i}"][data-d]`).filter(x => x.checked).map(x => +x.dataset.d); });
     $$("[data-rf]").forEach(el => { const f = RC.fasce[+el.dataset.rf], k = el.dataset.k; f[k] = k === "label" ? el.value.trim() : Number(el.value); });
@@ -565,6 +584,28 @@ window.StaffRegali = function (ctx) {
     rgreqsave: async el => { try { ok(await sb.from("gift_requests").update({ staff_notes: $("#rq_notes").value.trim() || null }).eq("id", el.dataset.id)); toast("Salvato"); } catch (e) { fail(e); } },
     rgreqclose: async el => { if (!confirm("Chiudere la richiesta? Il cliente non potrà più accettare proposte.")) return; try { ok(await sb.from("gift_requests").update({ status: "chiusa" }).eq("id", el.dataset.id)); closeModal(); reload(); } catch (e) { fail(e); } },
     rgqbuild: el => buildQuote(el),
+    rgaibrief: async el => {
+      const out = $("#rg_aiout"); el.disabled = true; out.innerHTML = `<p class="small"><span class="spin"></span> Analizzo…</p>`;
+      try { const a = await G.ai("brief", { request_id: el.dataset.id }, sb);
+        out.innerHTML = `<p style="margin-top:10px">${esc(a.summary)}</p>
+          ${a.offers.length ? `<p class="small"><b>Dal catalogo:</b></p><ul class="small">${a.offers.map(o => `<li><b>${esc(o.title)}</b> — ${esc(o.reason)} <button type="button" class="btn btn-ghost btn-xs" data-qaioffer="${esc(o.id)}">+ Aggiungi alla bozza</button></li>`).join("")}</ul>` : `<p class="small muted">Nessuna offerta del catalogo è adatta.</p>`}
+          ${a.idea ? `<p class="small"><b>Idea da verificare con un partner:</b> ${esc(a.idea)}</p>` : ""}
+          ${a.questions.length ? `<p class="small"><b>Da chiedere al cliente:</b></p><ul class="small">${a.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ul>` : ""}`;
+      } catch (e) { out.innerHTML = ""; fail(e); } finally { el.disabled = false; }
+    },
+    rgaimsg: async el => {
+      const out = $("#rg_aiout"), purpose = $("#rg_aipurp").value.trim();
+      if (!purpose) return toast("Scrivi a cosa serve il messaggio", 1);
+      el.disabled = true; out.innerHTML = `<p class="small"><span class="spin"></span> Scrivo…</p>`;
+      try { const a = await G.ai("messaggio", { request_id: el.dataset.id, purpose }, sb); const r = cache.req || {};
+        out.innerHTML = `<label class="f" style="margin-top:10px"><span>Bozza (modificabile, non viene inviata da sola)</span><textarea class="in" id="rg_aitxt" rows="4">${esc(a.text)}</textarea></label>
+          <div class="row" style="gap:8px;justify-content:flex-start"><button type="button" class="btn btn-ghost btn-sm" style="flex:0" data-act="rgaicopy">Copia</button>
+          ${r.buyer_phone ? `<button type="button" class="btn btn-pri btn-sm" style="flex:0" data-act="rgaiwa">Apri WhatsApp</button>` : ""}</div>
+          ${a.text.includes("{LINK}") ? `<p class="tiny muted">Sostituisci {LINK} con il link della proposta prima di inviare.</p>` : ""}`;
+      } catch (e) { out.innerHTML = ""; fail(e); } finally { el.disabled = false; }
+    },
+    rgaicopy: () => copy($("#rg_aitxt").value),
+    rgaiwa: () => { const r = cache.req || {}; window.open(`https://wa.me/${waNum(r.buyer_phone)}?text=${encodeURIComponent($("#rg_aitxt").value)}`, "_blank", "noopener"); },
     rgqsend: el => sendQuote(el),
     rgcopy: el => copy(el.dataset.v),
     rgord: el => ordModal(el.dataset.id).catch(fail),

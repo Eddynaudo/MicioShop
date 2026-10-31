@@ -16,6 +16,17 @@ window.RG = {
   FUL: { da_confermare: "Da confermare", confermato: "Confermato", in_preparazione: "In preparazione", pronto_ritiro: "Pronto per il ritiro", in_consegna: "In consegna", consegnato: "Consegnato", consegna_fallita: "Consegna non riuscita", annullato: "Annullato" },
   EXC: { pagamento_dopo_scadenza: "Pagato dopo la scadenza della prenotazione", scadenza_pagamento: "Non pagato entro la scadenza", partner_rifiuta: "Il partner ha rifiutato", pagato_dopo_annullo: "Pagato dopo l'annullamento" },
   ce: c => eur(Number(c || 0) / 100),
+  /* assistente IA: tutto passa dalla funzione server regali-ai (la chiave non è mai nel browser) */
+  aiOn: () => !!(S.settings.regali && S.settings.regali.ai && S.settings.regali.ai.attiva),
+  ai: async (task, body, client) => {
+    let tok = SUPABASE_KEY;
+    try { const { data } = await (client || sbc).auth.getSession(); if (data && data.session) tok = data.session.access_token; } catch (e) {}
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/regali-ai`, { method: "POST", headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify({ task, ...body }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "L'assistente non è disponibile in questo momento");
+    return j;
+  },
+  AI_NOTE: "Usiamo un servizio di intelligenza artificiale (Anthropic) solo quando premi il pulsante. Non inviamo nomi completi, telefoni o indirizzi.",
   img: p => p ? `${SUPABASE_URL}/storage/v1/object/public/media/${String(p).split("/").map(encodeURIComponent).join("/")}` : "",
   /* illustrazioni originali (non sono foto di prodotti) */
   art(cat, big) {
@@ -35,7 +46,7 @@ window.Regali = (() => {
   const R = { cfg: null, cat: null, loading: null, sugg: null, view: null, track: null };
   const D0 = () => ({ step: 1, zone: "", area: "", day: "", band: "", relation: "", age: "", rname: "", occasion: "", occ_note: "", budget: 50,
     cats: [], colors: [], styles: [], avoid: [], avoid_cats: [], personal: false, prefs_note: "", wrap: "",
-    offer: null, options: [], exclude: [], card: { text: "", signature: "", source: "cliente", approved: false },
+    offer: null, options: [], exclude: [], story: "", storySum: "", tone: "affettuoso", card: { text: "", signature: "", source: "cliente", approved: false },
     surprise: true, discreet: true, buyer: {}, recipient: {}, invoice: false, billing: {}, terms: false, privacy: false, marketing: false });
   let D = Object.assign(D0(), LS.get("ms_gift_draft", {}));
   const save = () => LS.set("ms_gift_draft", D);
@@ -292,6 +303,10 @@ window.Regali = (() => {
     const c = R.cfg || {};
     const cats = [...Object.entries(G.CAT), ["personalizzati", "Regali personalizzati"], ["non_so", "Non so, consigliatemi voi"]];
     return `<h1 class="rg-q">Che cosa gli o le piace?</h1><p class="muted">Scegli quante opzioni vuoi. Nessuna è obbligatoria.</p>
+      ${G.aiOn() ? `<div class="rg-ai"><div class="rg-ai-h"><span class="rg-ai-ico" aria-hidden="true">✦</span><div><b>Raccontaci chi è</b><span class="small muted">L'assistente sceglie per te le opzioni qui sotto: poi puoi cambiarle.</span></div></div>
+        <textarea class="in" data-rg="story" maxlength="600" rows="3" placeholder="Per esempio: mia sorella, adora le piante e il rosa, non beve alcolici, stile semplice">${esc(D.story || "")}</textarea>
+        <div class="row" style="gap:8px;justify-content:flex-start;align-items:center"><button type="button" class="btn btn-ghost btn-sm" style="flex:0" data-act="rggusti">✦ Compila con l'assistente</button>${D.storySum ? `<span class="small">Ho capito: ${esc(D.storySum)}</span>` : ""}</div>
+        <small class="muted">${G.AI_NOTE}</small></div>` : ""}
       <div class="rg-field"><span class="rg-lbl">Tipo di regalo</span><div class="chips wrap">${cats.map(([k, l]) => chip("rgtog", k, k === "personalizzati" ? D.personal : D.cats.includes(k), l, 'data-k="cats"')).join("")}</div></div>
       <div class="rg-field"><span class="rg-lbl">Colori preferiti</span><div class="chips wrap">${Object.entries(G.COLOR).map(([k, l]) => chip("rgtog", k, D.colors.includes(k), `<i class="rg-dot c-${k}"></i>${l}`, 'data-k="colors"')).join("")}</div></div>
       <div class="rg-field"><span class="rg-lbl">Stile</span><div class="chips wrap">${Object.entries(G.STYLE).map(([k, l]) => chip("rgtog", k, D.styles.includes(k), l, 'data-k="styles"')).join("")}</div></div>
@@ -322,6 +337,7 @@ window.Regali = (() => {
     }
     return `<h1 class="rg-q">Ecco ${pr.length === 1 ? "un'idea" : pr.length + " idee"} per te</h1>
       <p class="muted">Tutte entro ${ce(Math.round(D.budget * 100))}, consegnabili il ${fmtDate(D.day, { day: "numeric", month: "long" })} nella fascia ${esc(bandLabel(D.band))}.</p>
+      ${res.ai ? `<p class="small muted">✦ Ordinate dall'assistente in base a ciò che ci hai raccontato. Prezzi, contenuti e disponibilità sono quelli confermati dai negozi.</p>` : ""}
       <div class="rg-props">${pr.map(p => {
         const o = p.offer;
         return `<article class="rg-prop ${D.offer === o.id ? "on" : ""}">
@@ -330,6 +346,7 @@ window.Regali = (() => {
             ${o.description ? `<p>${esc(o.description)}</p>` : o.summary ? `<p>${esc(o.summary)}</p>` : ""}
             ${o.contents?.length ? `<p class="small"><b>Contiene:</b> ${o.contents.map(esc).join(", ")}</p>` : ""}
             ${o.allergens_note ? `<p class="small"><b>Ingredienti e allergeni (scheda del negozio):</b> ${esc(o.allergens_note)}</p>` : ""}
+            ${p.ai_reason ? `<p class="rg-aiwhy"><span aria-hidden="true">✦</span> ${esc(p.ai_reason)}</p>` : ""}
             ${p.reasons?.length ? `<ul class="rg-why">${p.reasons.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
             <table class="rg-break">${p.breakdown.map(b => `<tr><td>${esc(b.label)}</td><td>${b.cents ? ce(b.cents) : "incluso"}</td></tr>`).join("")}<tr class="tot"><td>Totale, IVA inclusa</td><td>${ce(p.total_cents)}</td></tr></table>
             ${p.state !== "pronto" ? `<p class="small muted">Il negozio deve confermare prezzo e disponibilità: ti mandiamo la proposta definitiva prima di pagare.</p>` : ""}
@@ -341,7 +358,9 @@ window.Regali = (() => {
       <div class="rg-nav"><button type="button" class="btn btn-ghost" data-act="rgback">Indietro</button><span></span></div>`;
   }
   async function getSugg() {
-    try { R.sugg = await crpc("gift_suggest", { p: suggArgs() }); }
+    let res = null;
+    if (G.aiOn()) { try { res = await G.ai("consiglia", { args: suggArgs(), text: [D.story, D.prefs_note, D.occ_note].filter(Boolean).join(". ") }); } catch (e) { res = null; } }
+    try { R.sugg = res && !res.error ? res : await crpc("gift_suggest", { p: suggArgs() }); }
     catch (e) { R.sugg = { error: errMsg(e) }; }
     if (route().page === "crea" && D.step === 6) render(route(), false);
   }
@@ -354,6 +373,7 @@ window.Regali = (() => {
     sorpresa: ["Sorpresa! Oggi è un giorno qualunque, e per questo speciale.", "Un pensiero inaspettato, solo per te."],
     altro: ["Con affetto, per te.", "Un pensiero per te."]
   };
+  const TONES = { affettuoso: "Affettuoso", divertente: "Simpatico", elegante: "Elegante", semplice: "Semplice", romantico: "Romantico" };
   function s7() {
     const o = selOffer();
     const opts = (o?.options || []).filter(x => x.kind !== "confezione");
@@ -362,6 +382,11 @@ window.Regali = (() => {
       <p class="muted">Scrivilo tu o parti da un suggerimento. Lo stampiamo esattamente come lo approvi qui.</p>
       <div class="rg-cardwrap"><div>
         <label class="f"><span>Testo del biglietto</span><textarea class="in" id="rg_card" data-rg="card.text" maxlength="600" rows="5" placeholder="Scrivi qui il tuo messaggio">${esc(D.card.text)}</textarea><small><span id="rg_cnt_card">${D.card.text.length}</span>/600</small></label>
+        ${G.aiOn() ? `<div class="rg-ai"><div class="rg-ai-h"><span class="rg-ai-ico" aria-hidden="true">✦</span><div><b>Scrivilo con l'assistente</b><span class="small muted">Scegli il tono: ti proponiamo tre testi da modificare come vuoi.</span></div></div>
+          <div class="chips wrap">${Object.entries(TONES).map(([k, l]) => chip("rgset", k, D.tone === k, l, 'data-k="tone"')).join("")}</div>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="rgcardai" style="margin-top:8px">✦ Proponi tre testi</button>
+          ${(R.cardOpts || []).length ? `<div class="rg-aiopts">${R.cardOpts.map((t, i) => `<button type="button" class="rg-aiopt" data-act="rgcardpick" data-v="${i}">${esc(t)}</button>`).join("")}</div>` : ""}
+          <small class="muted">${G.AI_NOTE}</small></div>` : ""}
         <div class="rg-sugg"><span class="small muted">Suggerimenti (modificabili):</span>${sug.map((t, i) => `<button type="button" class="rg-chip" data-act="rgsugg" data-v="${i}">${esc(t.slice(0, 42))}${t.length > 42 ? "…" : ""}</button>`).join("")}</div>
         <label class="f"><span>Firma</span><input class="in" data-rg="card.signature" maxlength="80" value="${esc(D.card.signature)}" placeholder="Per esempio: Giulia (lascia vuoto per non firmare)"></label>
         <label class="check"><input type="checkbox" data-rgb="card.approved" ${D.card.approved ? "checked" : ""}><span>Ho riletto il biglietto: <b>approvo il testo per la stampa</b></span></label>
@@ -577,6 +602,22 @@ window.Regali = (() => {
     rgchoose: el => { if (D.offer === el.dataset.id) { D.step = 7; save(); reRender(); scrollTo(0, 0); return; } D.offer = el.dataset.id; D.options = []; save(); reRender(); },
     rgcustom: () => { D.offer = null; D.options = []; D.step = 7; save(); reRender(); scrollTo(0, 0); },
     rgsugg: el => { const t = (SUGGEST_CARDS[D.occasion] || SUGGEST_CARDS.altro)[+el.dataset.v]; D.card.text = t; D.card.source = "suggerito"; D.card.approved = false; save(); reRender(); },
+    rggusti: async el => {
+      if ((D.story || "").trim().length < 8) return toast("Scrivi almeno una frase su chi riceve il regalo", 1);
+      el.disabled = true; el.innerHTML = '<span class="spin"></span> Ci penso…';
+      try { const r = await G.ai("gusti", { text: D.story });
+        const add = (k, v) => { D[k] = [...new Set([...(D[k] || []), ...(v || [])])]; };
+        add("cats", r.categories); add("colors", r.colors); add("styles", r.styles); add("avoid", r.avoid); add("avoid_cats", r.avoid_categories);
+        if (r.personalizzato) D.personal = true; D.storySum = r.summary || ""; save(); reRender(); toast("Preferenze compilate: controllale");
+      } catch (e) { el.disabled = false; el.textContent = "✦ Compila con l'assistente"; toast(errMsg(e), 1); }
+    },
+    rgcardai: async el => {
+      el.disabled = true; el.innerHTML = '<span class="spin"></span> Scrivo…';
+      try { const r = await G.ai("biglietto", { occasion: D.occasion, occasion_note: D.occ_note, relation: D.relation, recipient_first_name: String(D.rname || "").trim().split(/\s+/)[0], tone: D.tone, note: D.story });
+        R.cardOpts = r.options || []; reRender();
+      } catch (e) { el.disabled = false; el.textContent = "✦ Proponi tre testi"; toast(errMsg(e), 1); }
+    },
+    rgcardpick: el => { const t = (R.cardOpts || [])[+el.dataset.v]; if (!t) return; D.card.text = t; D.card.source = "suggerito"; D.card.approved = false; save(); reRender(); },
     rgopt: el => { const i = D.options.indexOf(el.dataset.id); if (el.checked && i < 0) D.options.push(el.dataset.id); if (!el.checked && i >= 0) D.options.splice(i, 1); save(); },
     rgsend: el => send(el),
     rgaccept: async el => {

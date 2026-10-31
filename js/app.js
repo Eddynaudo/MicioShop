@@ -636,7 +636,8 @@ function company() {
   const st = S.settings;
   return { name: st.ragioneSociale || "Myvikon S.r.l.", piva: st.partitaIva || "", sede: st.sede || "", mail: st.emailPrivacy || st.email || "" };
 }
-const PRIVACY_DATE = "30 ottobre 2026";
+const PRIVACY_DATE = "31 ottobre 2026";
+const aiOnP = () => !!(S.settings.regali && S.settings.regali.ai && S.settings.regali.ai.attiva);
 /* Consensi facoltativi: testi uguali in iscrizione, lista d'attesa e profilo (informativa, punti d ed e) */
 const CONSENT_D = `Dichiaro di essere maggiorenne e di acconsentire al trattamento dei miei dati personali per ricevere materiale pubblicitario/promozionale via posta ordinaria, email, sms, attraverso il mio account www.micioshop.com o tramite applicazione mobile come da punto d.) dell'<a href="#/privacy" target="_blank">Informativa</a> <span class="muted">(facoltativo)</span>`;
 const CONSENT_E = `Dichiaro di essere maggiorenne e di acconsentire al trattamento dei miei dati personali per l'invio di offerte promozionali personalizzate in base alle mie abitudini di acquisto come da punto e.) dell'<a href="#/privacy" target="_blank">Informativa</a> <span class="muted">(facoltativo)</span>`;
@@ -727,13 +728,14 @@ function pagePrivacy() {
     <h2>5. Chi può vedere i dati</h2>
     <ul>
       <li>Il personale autorizzato di ${esc(c.name)} e gli autisti, ciascuno solo per le consegne a lui assegnate.</li>
-      ${isRegali() ? `<li>I negozi partner che preparano il regalo ricevono solo ciò che serve a prepararlo (contenuto e data), non i tuoi contatti.</li>` : ""}
+      ${isRegali() ? `<li>I negozi partner che preparano il regalo ricevono solo ciò che serve a prepararlo (contenuto e data), non i tuoi contatti.</li>
+      ${aiOnP() ? `<li><b>Assistente con intelligenza artificiale:</b> solo se premi i pulsanti «✦» (compila le preferenze, proponi testi per il biglietto) inviamo ad Anthropic PBC (Stati Uniti), nominata responsabile del trattamento, il testo che scrivi e le scelte del configuratore (occasione, rapporto, gusti, budget, nome di battesimo di chi riceve). Non inviamo telefoni, email, indirizzi né cognomi; Anthropic non usa questi testi per addestrare i suoi modelli e li conserva solo per un periodo limitato, per sicurezza, secondo i suoi termini; noi non li conserviamo (registriamo solo quante richieste sono state fatte). Le proposte restano scelte tra le offerte vere dei negozi e puoi sempre modificarle. Lo staff usa lo stesso assistente, senza i tuoi contatti, per preparare la proposta.</li>` : ""}` : ""}
       <li>I fornitori che ci aiutano a erogare il servizio, nominati responsabili del trattamento (art. 28): Supabase (database e accesso dello staff), GitHub (pubblicazione del sito), il nostro consulente fiscale e, quando attivo, il gestore dei pagamenti con carta.</li>
       <li>Autorità pubbliche, solo se previsto dalla legge.</li>
     </ul>
     <p>I dati non vengono venduti né diffusi.</p>
     <h2>6. Trasferimenti fuori dall'Unione europea</h2>
-    <p>Il database è ospitato da Supabase su server nel Regno Unito; il sito è pubblicato tramite GitHub (Stati Uniti). Questi trasferimenti avvengono solo con le garanzie previste dagli articoli 44 e seguenti del GDPR: decisioni di adeguatezza della Commissione europea (compreso il Data Privacy Framework UE-USA) o clausole contrattuali tipo.</p>
+    <p>Il database è ospitato da Supabase su server nel Regno Unito; il sito è pubblicato tramite GitHub (Stati Uniti)${isRegali() && aiOnP() ? "; l'assistente con intelligenza artificiale è fornito da Anthropic (Stati Uniti)" : ""}. Questi trasferimenti avvengono solo con le garanzie previste dagli articoli 44 e seguenti del GDPR: decisioni di adeguatezza della Commissione europea (compreso il Data Privacy Framework UE-USA) o clausole contrattuali tipo.</p>
     <h2>7. Per quanto tempo</h2>
     <ul>
       <li>Ordini e documenti contabili: 10 anni, come previsto dall'art. 2220 del Codice civile.</li>
@@ -771,7 +773,7 @@ function pageCookie() {
   return `${pageHead("Cookie policy", `Ultimo aggiornamento: ${PRIVACY_DATE}.`)}
   <div class="wrap" style="max-width:820px;padding-bottom:34px"><div class="card pad doc">
     <h2>In breve</h2>
-    <p>MicioShop usa <b>solo strumenti tecnici</b>, necessari a far funzionare il negozio: il carrello, «I miei ordini», i dati che ci chiedi di ricordare e l'accesso dello staff. <b>Non</b> usiamo cookie di profilazione, di statistica o di pubblicità, e il sito non carica servizi di terze parti (anche i caratteri sono ospitati da noi).</p>
+    <p>MicioShop usa <b>solo strumenti tecnici</b>, necessari a far funzionare il negozio: il carrello, «I miei ordini», i dati che ci chiedi di ricordare e l'accesso dello staff. <b>Non</b> usiamo cookie di profilazione, di statistica o di pubblicità, e il sito non carica servizi di terze parti (anche i caratteri sono ospitati da noi).${isRegali() && aiOnP() ? " L'assistente con intelligenza artificiale, se lo usi, passa dal nostro server: il browser non si collega ad altri servizi e non salva cookie per questo (vedi l'<a href=\"#/privacy\">informativa privacy</a>)." : ""}</p>
     <p>Per questi strumenti tecnici la legge non richiede il consenso (art. 122 del Codice privacy e Linee guida del Garante del 10 giugno 2021): ti mostriamo comunque un avviso al primo accesso.</p>
     <h2>Cosa salviamo sul tuo dispositivo</h2>
     <div class="tablewrap"><table class="t"><thead><tr><th>Nome</th><th>A cosa serve</th><th>Durata</th></tr></thead>

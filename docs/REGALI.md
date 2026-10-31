@@ -51,7 +51,7 @@ Guida tecnica e operativa del nuovo servizio, che prende il posto della vetrina 
 | Proposte versionate, accettazione, prenotazione atomica dell'ultimo posto, scadenze | Reale, collaudato (42 test SQL). |
 | Pagamento | **Manuale**: link creato dallo staff nel proprio provider e verifica a mano. Nessun webhook: serve un provider (es. Stripe) e una Edge Function con segreto per l'automatico. |
 | Email e WhatsApp | **Bozze** da inviare a mano (outbox). Per l'invio automatico servono SMTP o API WhatsApp Business configurati. |
-| AI per i suggerimenti | **Non attiva** (scelta di Eddy). I suggerimenti usano solo regole; nessuna chiave nel browser. |
+| Assistente IA | **Pronto, spento finché non si inserisce la chiave.** Funzione server `regali-ai` (Supabase Edge Function) con modello Anthropic `claude-haiku-5-5`: racconto → preferenze, ordine e motivo delle proposte (solo tra quelle restituite da `gift_suggest`, prezzi invariati), tre testi per il biglietto; per lo staff riassunto della richiesta, offerte del catalogo e bozze di messaggi. Interruttore, tetto mensile e limite orario in Admin → Regole regali; consumi in `ai_events` (solo numeri, nessun testo). Chiave solo nei Secrets come `ANTHROPIC_API_KEY`. Test: `supabase/tests/ai/`. |
 | Ricerca di nuovi partner sul web | Non integrata: inserimento manuale con fonte e data di verifica. |
 | Partner, offerte, foto | Il catalogo di produzione è **vuoto**: nessun partner o accordo è stato inventato. I dati DEMO esistono solo nel database di prova locale. |
 | Termini e informativa | Aggiornati, ma **bozza da validare** con un consulente. |
