@@ -398,3 +398,10 @@ html[data-theme=dark] .brand b{color:var(--ink)}
 /* sezione cane spenta dall'area staff */
 html[data-nocane] :is([data-nav=cane],[data-dog]){display:none!important}
 .dogswitch{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:14px 16px}
+/* avviso: lo sconto fa scendere sotto la soglia della consegna gratis */
+@keyframes dangerpulse{0%,100%{color:#e0a400;transform:scale(1)}50%{color:#d92d2d;transform:scale(1.25)}}
+.danger{display:inline-flex;vertical-align:-2px;font-size:1.05em;line-height:1;animation:dangerpulse 1.1s ease-in-out infinite}
+.dangerbox{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:12px 14px;border-radius:var(--r-sm);border:1.5px solid #f0b4b4;background:var(--bad-soft);color:#7d1f1f;font-size:.88rem;animation:dangerborder 1.1s ease-in-out infinite}
+.dangerbox .danger{font-size:1.5rem}
+@keyframes dangerborder{0%,100%{border-color:#f0d08a}50%{border-color:#d92d2d}}
+@media (prefers-reduced-motion:reduce){.danger,.dangerbox{animation:none}.danger{color:#d92d2d}}

@@ -161,7 +161,7 @@ function totals() {
   const pct = Math.min(pSub + pCpn, 50), disc = round2(sub * pct / 100);
   const soglia = Number(st.sogliaConsegnaGratis || 0), fee = sub > 0 && (sub - disc) < soglia ? Number(st.costoConsegna || 0) : 0;
   const total = round2(sub - disc + fee), rate = Number(st.ivaPercent || 22), taxable = round2(total / (1 + rate / 100));
-  return { lines, sub, subOn, pSub, pCpn, disc, fee, soglia, total, rate, taxable, vat: round2(total - taxable), missing: Math.max(0, round2(soglia - (sub - disc))), min: Number(st.ordineMinimo || 0) };
+  return { lines, sub, subOn, pSub, pCpn, disc, fee, soglia, total, rate, taxable, vat: round2(total - taxable), missing: Math.max(0, round2(soglia - (sub - disc))), feeByDisc: fee > 0 && disc > 0 && sub >= soglia, min: Number(st.ordineMinimo || 0) };
 }
 function stepper(id, q) {
   return `<span class="stepper"><button data-act="qty" data-id="${esc(id)}" data-d="-1" aria-label="Togli uno">−</button><span>${q}</span><button data-act="qty" data-id="${esc(id)}" data-d="1" aria-label="Aggiungi uno">+</button></span>`;
@@ -319,9 +319,10 @@ function summaryBox(t, extra = "") {
     <h3>Riepilogo</h3>
     <div class="tr"><span>Prodotti</span><span>${eur(t.sub)}</span></div>
     ${t.disc ? `<div class="tr disc"><span>Sconto ${[t.pSub ? `abbonamento ${t.pSub}%` : "", t.pCpn ? `codice ${S.coupon.code} ${t.pCpn}%` : ""].filter(Boolean).join(" + ")}</span><span>−${eur(t.disc)}</span></div>` : ""}
-    <div class="tr"><span>Consegna in casa</span><span>${t.fee ? eur(t.fee) : "Gratis"}</span></div>
+    <div class="tr"><span>Consegna in casa${t.feeByDisc ? ` <span class="danger" role="img" aria-label="Attenzione"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor"><path d="M12 2 1 21h22L12 2zm0 6c.6 0 1 .4 1 1v5a1 1 0 0 1-2 0V9c0-.6.4-1 1-1zm0 9.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6z"/></svg></span>` : ""}</span><span>${t.fee ? eur(t.fee) : "Gratis"}</span></div>
     <div class="tr tot"><span>Totale</span><span>${eur(t.total)}</span></div>
     <div class="tr tiny muted"><span>di cui IVA ${t.rate}%</span><span>${eur(t.vat)}</span></div>
+    ${t.feeByDisc ? `<div class="dangerbox" role="alert"><span class="danger" aria-hidden="true"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor"><path d="M12 2 1 21h22L12 2zm0 6c.6 0 1 .4 1 1v5a1 1 0 0 1-2 0V9c0-.6.4-1 1-1zm0 9.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6z"/></svg></span><div><b>Attenzione: è lo sconto a farti pagare la consegna.</b> Con ${t.pSub && t.pCpn ? "gli sconti" : t.pSub ? "lo sconto abbonamento" : "lo sconto"} la spesa scende a ${eur(round2(t.sub - t.disc))}, sotto i ${eur(t.soglia)} della consegna gratis, quindi si aggiungono ${eur(t.fee)}. Aggiungi almeno <b>${eur(t.missing)}</b> di prodotti e la consegna torna gratis: risparmi davvero.</div></div>` : ""}
     ${t.fee && t.missing > 0 ? `<div style="margin-top:10px"><div class="small">Ti mancano <b>${eur(t.missing)}</b> per la consegna gratis</div><div class="progress"><i style="width:${Math.min(100, Math.round((t.sub - t.disc) / t.soglia * 100))}%"></i></div></div>` : ""}
     ${extra}
   </div>`;
