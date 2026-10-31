@@ -16,7 +16,9 @@ http.createServer((q, s) => { let b = ""; q.on("data", c => b += c); q.on("end",
   else if (sys.includes("Aiuti lo staff")) { const ids = [...u.matchAll(/id=([0-9a-f-]{36})/g)].map(m => m[1]); out = { summary: "Cliente vuole fiori.", offers: [{ id: "fake", reason: "no" }, ...(ids[0] ? [{ id: ids[0], reason: "nel budget" }] : [])], idea: "Pianta in vaso", questions: ["Colore preferito?"] }; }
   else if (sys.includes("WhatsApp")) out = { text: "Ciao! Ecco la proposta: {LINK} — MicioShop" };
   s.writeHead(200, { "content-type": "application/json" });
-  s.end(JSON.stringify({ content: [{ type: "text", text: "Ecco: " + JSON.stringify(out) }], usage: { input_tokens: 120, output_tokens: 40 } }));
+  const content = j.tools ? [{ type: "tool_use", id: "t1", name: j.tool_choice?.name, input: out }] : [{ type: "text", text: "Ecco: " + JSON.stringify(out) }];
+  if (!j.tools?.[0]?.input_schema?.properties) { s.end(JSON.stringify({ content: [{ type: "text", text: "senza schema" }], stop_reason: "end_turn" })); return; }
+  s.end(JSON.stringify({ content, stop_reason: "tool_use", usage: { input_tokens: 120, output_tokens: 40 } }));
 }); }).listen(3002);
 http.createServer((q, s) => { const path = q.url.replace(/^\/rest\/v1/, ""); let b = []; q.on("data", c => b.push(c)); q.on("end", async () => {
   const h = { ...q.headers }; delete h.host; delete h["content-length"];
