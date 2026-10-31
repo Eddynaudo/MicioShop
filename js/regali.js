@@ -155,7 +155,7 @@ window.Regali = (() => {
   function coverage() {
     const c = R.cfg || {};
     return `<section class="rg-sec"><div class="wrap"><div class="rg-cover">
-      <div><h2 class="rg-h2">Dove e quando consegniamo</h2><p class="muted">Partiamo da ${(c.zone || []).map(z => esc(z.comune)).join(" e ")}; a breve da Recco a Sestri Levante. Hai esigenze particolari? Scrivici: accettiamo le richieste e le valutiamo.</p></div>
+      <div><h2 class="rg-h2">Dove e quando consegniamo</h2><p class="muted">Partiamo da ${(c.zone || []).map(z => esc(z.comune)).join(" e ")}; a breve da Recco a Sestri Levante. Hai esigenze particolari? Scrivici: accettiamo le richieste e le valutiamo.</p><a class="btn btn-pri btn-sm" href="#/consegne" style="margin-top:14px;display:inline-flex;flex:0">Dove consegniamo →</a></div>
       <ul>${(c.zone || []).map(z => `<li><b>${esc(z.comune)}</b><span>Consegna ${ce(z.consegnaCent)}</span></li>`).join("")}
         ${(c.fasce || []).map(f => `<li><b>Fascia</b><span>${esc(f.label)}</span></li>`).join("")}
         <li><b>Preavviso</b><span>almeno ${esc(c.preavvisoOre || 24)} ore</span></li></ul>
