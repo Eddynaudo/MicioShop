@@ -155,7 +155,7 @@ window.Regali = (() => {
   function coverage() {
     const c = R.cfg || {};
     return `<section class="rg-sec"><div class="wrap"><div class="rg-cover">
-      <div><h2 class="rg-h2">Dove e quando consegniamo</h2><p class="muted">Partiamo da ${(c.zone || []).map(z => esc(z.comune)).join(" e ")}. Per altri comuni scrivici: valutiamo noi, senza prezzo automatico.</p></div>
+      <div><h2 class="rg-h2">Dove e quando consegniamo</h2><p class="muted">Partiamo da ${(c.zone || []).map(z => esc(z.comune)).join(" e ")}; a breve da Recco a Sestri Levante. Hai esigenze particolari? Scrivici: accettiamo le richieste e le valutiamo.</p></div>
       <ul>${(c.zone || []).map(z => `<li><b>${esc(z.comune)}</b><span>Consegna ${ce(z.consegnaCent)}</span></li>`).join("")}
         ${(c.fasce || []).map(f => `<li><b>Fascia</b><span>${esc(f.label)}</span></li>`).join("")}
         <li><b>Preavviso</b><span>almeno ${esc(c.preavvisoOre || 24)} ore</span></li></ul>
@@ -227,7 +227,8 @@ window.Regali = (() => {
         ${(z.esclusioni || []).length ? `<p class="small muted">Non consegniamo in: ${z.esclusioni.map(esc).join(", ")}</p>` : ""}</div>`).join("")}</div>
       <div class="card pad" style="margin-top:14px"><h3>Fasce orarie</h3><p>${(c.fasce || []).map(f => esc(f.label)).join(" · ")}</p>
         <p class="small muted">Preavviso minimo ${esc(c.preavvisoOre || 24)} ore; alcuni prodotti ne richiedono di più (lo vedi nella proposta). Domeniche e giorni di chiusura esclusi.</p></div>
-      <div class="card pad" style="margin-top:14px"><h3>Un altro comune?</h3><p>Scrivici: valutiamo noi la fattibilità e il costo, senza prezzo automatico.</p>${contactBtns("Ciao, vorrei un regalo con consegna a ")}</div>
+      <div class="card pad rg-soon" style="margin-top:14px"><h3>Presto da Recco a Sestri Levante</h3><p>A breve la zona di consegna si allargherà a tutta la costa da <b>Recco</b> a <b>Sestri Levante</b>.</p></div>
+      <div class="card pad" style="margin-top:14px"><h3>Hai un'esigenza particolare?</h3><p>Un altro comune, un orario speciale, una consegna fuori dal solito: scrivici. Accettiamo le richieste e le valutiamo una per una; ti diciamo noi se si può fare e quanto costa.</p>${contactBtns("Ciao, ho un'esigenza particolare per la consegna di un regalo: ")}</div>
     </div>`;
   }
   function contactBtns(text) {
@@ -254,7 +255,7 @@ window.Regali = (() => {
     return `<h1 class="rg-q">Dove e quando lo consegniamo?</h1>
       <p class="muted">Partiamo da Chiavari e Lavagna. Il giorno e la fascia ci servono per proporti solo regali che arrivano davvero in tempo.</p>
       <div class="rg-field"><span class="rg-lbl">Comune</span><div class="chips">${(c.zone || []).map(x => chip("rgzone", x.comune, D.zone === x.comune, esc(x.comune))).join("")}${chip("rgzone", "__altro", D.zone === "__altro", "Altro comune")}</div></div>
-      ${D.zone === "__altro" ? `<div class="note" style="margin-top:10px">Per altri comuni non diamo un prezzo automatico: scrivici e valutiamo noi.</div>${contactBtns("Ciao, vorrei un regalo con consegna a ")}` : ""}
+      ${D.zone === "__altro" ? `<div class="note" style="margin-top:10px">A breve consegneremo da Recco a Sestri Levante. Per altri comuni o esigenze particolari scrivici: accettiamo la richiesta e la valutiamo noi.</div>${contactBtns("Ciao, vorrei un regalo con consegna a ")}` : ""}
       ${z ? `<label class="f"><span>Via o frazione (facoltativo)</span><input class="in" data-rg="area" value="${esc(D.area)}" maxlength="80" placeholder="Per verificare eventuali zone escluse">
         ${(z.esclusioni || []).length ? `<small>Non consegniamo in: ${z.esclusioni.map(esc).join(", ")}</small>` : ""}</label>
       <div class="rg-field"><span class="rg-lbl">Giorno</span>${days.length ? `<div class="chips rg-days">${days.map(g => chip("rgday", g.day, D.day === g.day,

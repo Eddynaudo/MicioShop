@@ -550,3 +550,4 @@ html[data-theme=dark] .rg-ticket{background:#211e27;color:#ece9f1}
 .rg-demo{background:#7a1f1f;color:#fff;text-align:center;font-weight:800;font-size:.85rem;padding:6px 12px;position:sticky;top:0;z-index:60}
 html[data-line=regali] .brand b i{font-style:normal}
 @media (max-width:820px){.rg-hero-art{max-width:200px}}
+html[data-line=regali] .rg-soon{border-left:4px solid var(--warm,#c8693a)}
