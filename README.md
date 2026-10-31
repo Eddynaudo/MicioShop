@@ -107,3 +107,10 @@ CNAME, .nojekyll           pubblicazione con GitHub Pages su www.micioshop.com
 - **Privacy e cookie:** informativa privacy (GDPR), cookie policy e pulsante 🍪 sono pubblicati con i dati di Myvikon S.r.l. Il sito usa solo strumenti tecnici, nessun servizio di terze parti. Falli rileggere da un consulente prima del lancio, insieme alle condizioni di vendita.
 - **Adempimenti:** registrazione come operatore del settore mangimi presso l'ASL, codice ATECO per commercio online di alimenti per animali.
 - **Supabase Auth:** attivare la protezione contro le password compromesse (Authentication → Policies).
+
+## Modello «negozio pet» da riusare
+
+La versione completa del negozio cibo per gatti (prima della linea Regali) è conservata nel ramo
+`modello-pet-shop` (commit 72e10b8). Per un nuovo cliente: crea un nuovo repository da quel ramo,
+un nuovo progetto Supabase, applica le migrazioni 01–16 e cambia logo, dati della società,
+zone e catalogo. Il ramo non si modifica: è il modello di partenza.
