@@ -44,7 +44,7 @@ window.StaffFelpe = function (ctx) {
     const q = filt.q.trim().toLowerCase();
     const list = rows.filter(o => filt.s === "tutti" || (filt.s === "da_fare" ? todo(o) : filt.s === "corso" ? ["in_produzione", "spedito"].includes(o.status) : o.status === filt.s))
       .filter(o => !q || `${o.code} ${o.buyer_name} ${o.city}`.toLowerCase().includes(q));
-    return `<div class="kpis">${k(d.da_approvare, "Immagini da controllare", 1)}${k(d.senza_link, "Senza link di pagamento", 1)}${k(d.in_attesa_pagamento, "In attesa di pagamento")}
+    return `<div class="kpis">${k(d.senza_link, "Senza link di pagamento", 1)}${k(d.in_attesa_pagamento, "In attesa di pagamento")}
         ${k(d.pronti_stampa, "Pagati da mandare in stampa", 1)}${k(d.bozze_printful, "Bozze da confermare su Printful", 1)}${k(d.in_produzione, "In stampa")}${k(d.problemi, "Problemi", 1)}</div>
       <div class="sbar" style="flex-wrap:wrap;gap:8px">
         <div class="chips">${[["da_fare", "Da fare"], ["corso", "In stampa e spediti"], ["consegnato", "Consegnati"], ["annullato", "Annullati"], ["tutti", "Tutti"]].map(([v, l]) => `<button class="chip ${filt.s === v ? "on" : ""}" data-act="fefilt" data-v="${v}">${l}</button>`).join("")}</div>
@@ -52,7 +52,7 @@ window.StaffFelpe = function (ctx) {
       </div>
       ${list.length ? `<div class="card"><table class="tbl"><thead><tr><th>Ordine</th><th>Cliente</th><th class="num">Pezzi</th><th class="num">Totale</th><th>Pagamento</th><th>Stato</th><th></th></tr></thead><tbody>
         ${list.map(o => `<tr><td><b>${esc(o.code)}</b><div class="tiny muted">${fmtDT(o.created_at)}</div></td><td>${esc(o.buyer_name)}<div class="tiny muted">${esc(o.city)}</div></td>
-          <td class="num">${o.items.reduce((s, i) => s + (+i.qty || 0), 0)}${o.items.some(i => i.upload_path) ? ` <span title="Con immagine del cliente">📷</span>` : ""}</td><td class="num">${ce(o.total_cents)}</td>
+          <td class="num">${o.items.reduce((s, i) => s + (+i.qty || 0), 0)}</td><td class="num">${ce(o.total_cents)}</td>
           <td>${pill(PAY[o.payment_status], PAY_CLS[o.payment_status])}${o.payment_status === "in_attesa" && !o.pay_link && o.status !== "annullato" ? `<div class="tiny bad">senza link</div>` : ""}</td>
           <td>${pill(STATUS[o.status], ST_CLS[o.status])}</td><td><button class="btn btn-ghost btn-xs" data-act="feord" data-id="${o.id}">Apri</button></td></tr>`).join("")}</tbody></table></div>`
         : `<p class="muted">Nessun ordine${filt.s === "da_fare" ? " da gestire adesso" : ""}.</p>`}`;
@@ -242,12 +242,10 @@ window.StaffFelpe = function (ctx) {
           <button class="btn btn-ghost btn-sm" style="flex:0" data-act="fepfhook">Attiva avvisi di spedizione</button></div><div id="fe_pfres" class="small" style="margin-top:8px"></div></div>
       <div class="card pad block"><h3>Vendita</h3>
         <label class="check" style="margin-bottom:10px"><input type="checkbox" id="fs_open" ${f.aperto !== false ? "checked" : ""}> <span>Ordini online aperti</span></label>
-        <div class="row">${eurIn("spedizioneCent", "Spedizione (€)", "Quanto paga il cliente")}${eurIn("gratisDaCent", "Spedizione gratis da (€)", "0 = mai")}${eurIn("personalizzazioneCent", "Sovrapprezzo foto del cliente (€)")}</div>
+        <div class="row">${eurIn("spedizioneCent", "Spedizione (€)", "Quanto paga il cliente")}${eurIn("gratisDaCent", "Spedizione gratis da (€)", "0 = mai")}</div>
         <div class="row"><label class="f"><span>IVA (%)</span><input class="in" id="fs_iva" type="number" step="0.1" value="${esc(f.ivaRate ?? 22)}"><small>Vale per i nuovi ordini</small></label>
           <label class="f"><span>Felpe massime per ordine</span><input class="in" id="fs_max" type="number" min="1" max="50" value="${esc(f.maxPezzi ?? 10)}"></label>
           <label class="f"><span>Tempi di consegna mostrati</span><input class="in" id="fs_tempi" value="${esc(f.tempi || "7–12 giorni lavorativi")}"></label></div>
-        <div class="row"><label class="f"><span>Immagine cliente: larghezza minima consigliata (px)</span><input class="in" id="fs_w" type="number" value="${esc((f.minPx || {}).w || 1800)}"></label>
-          <label class="f"><span>Altezza minima consigliata (px)</span><input class="in" id="fs_h" type="number" value="${esc((f.minPx || {}).h || 2400)}"></label></div>
         <div class="sbar"><button class="btn btn-pri" data-act="fesave">Salva</button></div></div>`;
   }
 
@@ -342,8 +340,7 @@ window.StaffFelpe = function (ctx) {
     fesave: async el => {
       const s = cache.set, f = s.felpe || {};
       $$("[data-fse]").forEach(i => { f[i.dataset.fse] = Math.max(0, toCents(i.value || 0) || 0); });
-      Object.assign(f, { aperto: $("#fs_open").checked, ivaRate: Number($("#fs_iva").value), maxPezzi: Math.max(1, +$("#fs_max").value || 10), tempi: $("#fs_tempi").value.trim() || "7–12 giorni lavorativi",
-        minPx: { w: Math.max(300, +$("#fs_w").value || 1800), h: Math.max(300, +$("#fs_h").value || 2400) } });
+      Object.assign(f, { aperto: $("#fs_open").checked, ivaRate: Number($("#fs_iva").value), maxPezzi: Math.max(1, +$("#fs_max").value || 10), tempi: $("#fs_tempi").value.trim() || "7–12 giorni lavorativi" });
       if (!(f.ivaRate >= 0 && f.ivaRate <= 30)) return toast("IVA non valida", 1);
       s.felpe = f; el.disabled = true;
       try { ok(await sb.from("settings").update({ data: s }).eq("id", 1)); S.settings = s; toast("Impostazioni salvate"); } catch (e) { fail(e); } finally { el.disabled = false; }

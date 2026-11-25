@@ -38,10 +38,10 @@ select pg_temp.esito('1 catalogo pubblico senza costi né modelli spenti',
 
 -- anteprima: prezzi decisi dal server (il prezzo inviato dal browser è ignorato)
 select pg_temp.fai('q', 'anon', null, $$select public.felpe_quote('[{"model_id":"30000000-0000-0000-0000-000000000001","design_id":"40000000-0000-0000-0000-000000000001","color":"Nero","size":"M","qty":2,"unit_cents":1},
-  {"model_id":"30000000-0000-0000-0000-000000000001","color":"Bianco","size":"M","qty":1}]')$$);
-select pg_temp.esito('2 totale dal server: (4490+300)×2 + (4490+500) + spedizione 690, IVA 22% scorporata',
-  (select (res->>'subtotal_cents')::int = 14570 and (res->>'shipping_cents')::int = 690 and (res->>'total_cents')::int = 15260
-     and (res->>'vat_cents')::int = 15260 - public._cents_net(15260, 22) from r where k = 'q'), (select coalesce(err, res::text) from r where k = 'q'));
+  {"model_id":"30000000-0000-0000-0000-000000000001","design_id":"40000000-0000-0000-0000-000000000001","color":"Bianco","size":"M","qty":1}]')$$);
+select pg_temp.esito('2 totale dal server: (4490+300)×3 + spedizione 690, IVA 22% scorporata',
+  (select (res->>'subtotal_cents')::int = 14370 and (res->>'shipping_cents')::int = 690 and (res->>'total_cents')::int = 15060
+     and (res->>'vat_cents')::int = 15060 - public._cents_net(15060, 22) from r where k = 'q'), (select coalesce(err, res::text) from r where k = 'q'));
 select pg_temp.fai('q_taglia', 'anon', null, $$select public.felpe_quote('[{"model_id":"30000000-0000-0000-0000-000000000001","design_id":"40000000-0000-0000-0000-000000000001","color":"Bianco","size":"S","qty":1}]')$$);
 select pg_temp.fai('q_spento', 'anon', null, $$select public.felpe_quote('[{"model_id":"30000000-0000-0000-0000-000000000002","design_id":"40000000-0000-0000-0000-000000000001","color":"Nero","size":"M","qty":1}]')$$);
 select pg_temp.fai('q_grafica', 'anon', null, $$select public.felpe_quote('[{"model_id":"30000000-0000-0000-0000-000000000001","design_id":"40000000-0000-0000-0000-000000000002","color":"Nero","size":"M","qty":1}]')$$);
@@ -64,17 +64,9 @@ select pg_temp.esito('5 ordine con grafica creato: provincia in maiuscolo, stato
   (select status = 'ricevuto' and payment_status = 'in_attesa' and province = 'GE' and total_cents = 4790 + 690 and items->0->>'variant_id' = '5531'
      from public.apparel_orders where code = (select res->>'code' from r where k = 'o1')), (select err from r where k = 'o1'));
 
--- foto del cliente
-create temp table bfoto as select p || jsonb_build_object('items', '[{"model_id":"30000000-0000-0000-0000-000000000001","upload_path":"up/AbCdEf123456.png","color":"Nero","size":"L","qty":1}]'::jsonb, 'email', 'foto@example.com', 'phone', '3334445566') p from base;
-grant select on bfoto to public;
-select pg_temp.fai('f_diritti', 'anon', null, format('select public.felpe_order_create(%L)', (select p from bfoto)));
-select pg_temp.fai('f_inesistente', 'anon', null, format('select public.felpe_order_create(%L)', (select jsonb_set(p, '{items,0,upload_path}', '"up/NonEsiste1234.png"') || '{"declare_rights":true}' from bfoto)));
-select pg_temp.fai('f_percorso', 'anon', null, format('select public.felpe_order_create(%L)', (select jsonb_set(p, '{items,0,upload_path}', '"../segreti.png"') || '{"declare_rights":true}' from bfoto)));
-select pg_temp.esito('6 foto: dichiarazione dei diritti obbligatoria, file deve esistere, percorso controllato',
-  (select count(*) = 3 from r where k in ('f_diritti','f_inesistente','f_percorso') and err is not null), (select string_agg(k || ':' || coalesce(err, '-'), ' | ') from r where k like 'f\_%'));
-select pg_temp.fai('f1', 'anon', null, format('select public.felpe_order_create(%L)', (select p || '{"declare_rights":true}' from bfoto)));
-select pg_temp.esito('7 ordine con foto: da approvare, prezzo con personalizzazione',
-  (select status = 'da_approvare' and total_cents = 4490 + 500 + 690 and rights_declared_at is not null from public.apparel_orders where code = (select res->>'code' from r where k = 'f1')), (select err from r where k = 'f1'));
+-- personalizzazione tolta: righe senza grafica rifiutate
+select pg_temp.fai('f_foto', 'anon', null, format('select public.felpe_order_create(%L)', (select p || jsonb_build_object('declare_rights', true, 'items', '[{"model_id":"30000000-0000-0000-0000-000000000001","upload_path":"up/AbCdEf123456.png","color":"Nero","size":"L","qty":1}]'::jsonb) from base)));
+select pg_temp.esito('6 felpa con foto del cliente non più ordinabile', (select err = 'Scegli una delle nostre grafiche' from r where k = 'f_foto'), (select err from r where k = 'f_foto'));
 
 -- permessi
 select pg_temp.fai('p_anon', 'anon', null, 'select count(*)::text::jsonb from public.apparel_orders');
@@ -87,7 +79,7 @@ select pg_temp.esito('8 il pubblico non vede gli ordini, l''autista non segna pa
 -- flusso staff
 create temp table tec as select '{"sub":"00000000-0000-0000-0000-0000000000f1","role":"authenticated","aal":"aal1"}'::jsonb c;
 grant select on tec to public;
-create temp table ids as select (select id from public.apparel_orders where code = (select res->>'code' from r where k = 'o1')) o1, (select id from public.apparel_orders where code = (select res->>'code' from r where k = 'f1')) f1;
+create temp table ids as select (select id from public.apparel_orders where code = (select res->>'code' from r where k = 'o1')) o1;
 grant select on ids to public;
 select pg_temp.fai('s_link', 'authenticated', (select c from tec), format('select to_jsonb(public.felpe_set_paylink(%L, %L))', (select o1 from ids), 'https://pay.example.com/abc'));
 select pg_temp.fai('s_paga', 'authenticated', (select c from tec), format('select public.felpe_mark_paid(%L, %L)', (select o1 from ids), 'TX-1'));
@@ -95,18 +87,12 @@ select pg_temp.fai('s_paga2', 'authenticated', (select c from tec), format('sele
 select pg_temp.esito('9 link, pagato → pronto per la stampa; seconda registrazione ignorata',
   (select status = 'pronto_stampa' and payment_status = 'pagato' from public.apparel_orders where id = (select o1 from ids)) and (select res->>'gia_registrato' = 'true' from r where k = 's_paga2'),
   (select string_agg(k || ':' || coalesce(err, res::text, '-'), ' | ') from r where k like 's\_%'));
-select pg_temp.fai('s_rifiuta_nomotivo', 'authenticated', (select c from tec), format('select public.felpe_review_upload(%L, false, null)', (select id from public.apparel_order_items where order_id = (select f1 from ids))));
-select pg_temp.fai('s_approva', 'authenticated', (select c from tec), format('select public.felpe_review_upload(%L, true)', (select id from public.apparel_order_items where order_id = (select f1 from ids))));
-select pg_temp.esito('10 foto: rifiuto solo con motivo; approvata → torna «ricevuto» finché non paga',
-  (select err is not null from r where k = 's_rifiuta_nomotivo') and (select status = 'ricevuto' from public.apparel_orders where id = (select f1 from ids)),
-  (select string_agg(k || ':' || coalesce(err, res::text, '-'), ' | ') from r where k like 's\_%'));
-
 -- registro bloccato
 do $$ begin update public.apparel_orders set total_cents = 1 where id = (select o1 from ids); insert into esiti(test, ok) values ('11 importi bloccati', false);
 exception when others then insert into esiti(test, ok) values ('11 importi bloccati', true); end $$;
 do $$ begin delete from public.apparel_orders where id = (select o1 from ids); insert into esiti(test, ok) values ('12 ordini non cancellabili', false);
 exception when others then insert into esiti(test, ok) values ('12 ordini non cancellabili', true); end $$;
-select pg_temp.fai('s_annulla', 'authenticated', (select c from tec), format('select to_jsonb(public.felpe_cancel(%L, null))', (select f1 from ids)));
+select pg_temp.fai('s_annulla', 'authenticated', (select c from tec), format('select to_jsonb(public.felpe_cancel(%L, null))', (select o1 from ids)));
 select pg_temp.esito('13 annullo solo con motivazione', (select err is not null from r where k = 's_annulla'));
 
 -- Printful (ruolo del server)
