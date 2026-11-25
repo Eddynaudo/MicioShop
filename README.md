@@ -1,6 +1,6 @@
 # MicioShop
 
-> **Dal 31/10/2026 la vetrina è «Regali personalizzati e sorprese a domicilio»** (Chiavari e Lavagna): configuratore, proposte versionate, Admin per partner, catalogo, ordini e consegne. Guida completa: [docs/REGALI.md](docs/REGALI.md). Il negozio pet descritto sotto resta nel codice e nel database come storico e si riattiva da Admin → Regole regali.
+> **Dal 25/11/2026 il sito vende «Felpe con la tua immagine»**: grafiche del negozio o foto del cliente, stampa e spedizione con Printful, pagamento anticipato con link. Venditore: Myvikon S.r.l. Guida completa: [docs/FELPE.md](docs/FELPE.md). Il negozio cibo per gatti e i Regali sono stati tolti dal sito; il negozio pet resta come modello nel ramo `modello-pet-shop` (le parti sotto lo descrivono).
 
 Negozio online di cibo, lettiera e snack per **gatti** (con una piccola sezione **cane**), con **consegna in casa fatta da noi col furgone** in sei comuni del Tigullio: Recco, Santa Margherita Ligure, Rapallo, Chiavari, Lavagna e Sestri Levante. Abbonamento che si rinnova da solo, giri fissi per comune, area staff per titolare e autisti.
 

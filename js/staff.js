@@ -9,6 +9,10 @@ window.Staff = (() => {
   const TABS_DRV = [["giro", "Il mio giro"], ["sicurezza", "Sicurezza"]];
   /* Linea Regali: schede nuove in testa, quelle del negozio pet restano raggiungibili dall'«Archivio pet» */
   const regali = () => S.settings.businessLine === "regali" && !!window.StaffRegali;
+  /* Linea Felpe: l'unica attiva sul sito (negozio pet e Regali tolti) */
+  const felpe = () => S.settings.businessLine === "felpe" && !!window.StaffFelpe;
+  const TABS_FE_MGR = [["fordini", "Ordini"], ["fgrafiche", "Grafiche"], ["fmodelli", "Modelli felpa"], ["fmessaggi", "Messaggi"], ["clienti", "Clienti"], ["fincassi", "Incassi"],
+    ["fimpostazioni", "Impostazioni"], ["account", "Account"], ["sicurezza", "Sicurezza"]];
   const PET_TABS = ["giro", "ordini", "abbonamenti", "magazzino", "promozioni", "incassipet"];
   const TABS_RG_MGR = [["oggi", "Oggi"], ["richieste", "Richieste e proposte"], ["regali", "Ordini regalo"], ["consegne", "Consegne"], ["partner", "Partner"], ["catalogo", "Catalogo"],
     ["messaggi", "Messaggi"], ["clienti", "Clienti"], ["incassi", "Incassi"], ["regole", "Regole regali"], ["impostazioni", "Impostazioni"], ["account", "Account"], ["sicurezza", "Sicurezza"], ["archivio", "Archivio pet"]];
@@ -43,9 +47,9 @@ window.Staff = (() => {
     return `<div class="wrap staff">
       <div class="sbar" style="justify-content:space-between">
         <div><h1 style="font-size:1.6rem;margin:0">Area staff</h1><div class="muted small">${esc(st.me.name)} · ${ROLE[st.me.role]}</div></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">${isMgr() && !regali() ? `<button class="btn btn-lilac btn-sm" data-act="sphone">📞 Ordine telefonico</button>` : ""}${isMgr() && regali() ? `<a class="btn btn-ghost btn-sm" href="#/crea" target="_blank" rel="noopener">+ Richiesta per un cliente</a>` : ""}<button class="btn btn-ghost btn-sm" data-act="slogout" title="Esci dall'area staff e torna al negozio">Esci</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${isMgr() && !regali() && !felpe() ? `<button class="btn btn-lilac btn-sm" data-act="sphone">📞 Ordine telefonico</button>` : ""}${isMgr() && regali() ? `<a class="btn btn-ghost btn-sm" href="#/crea" target="_blank" rel="noopener">+ Richiesta per un cliente</a>` : ""}<button class="btn btn-ghost btn-sm" data-act="slogout" title="Esci dall'area staff e torna al negozio">Esci</button></div>
       </div>
-      <nav class="stabs" aria-label="Sezioni staff">${tabs.filter(t => !t[2]).map(([k, l]) => `<a href="#/staff/${k}" class="${k === tab ? "on" : ""}">${l}${k === "ordini" && st.cache.disputes ? `<span class="b">${st.cache.disputes}</span>` : ""}${k === "promozioni" && st.cache.proposals ? `<span class="b">${st.cache.proposals}</span>` : ""}${k === "oggi" && st.cache.rgTodo ? `<span class="b">${st.cache.rgTodo}</span>` : ""}</a>`).join("")}${tabs.some(t => t[2] && t[0] === tab) ? `<a href="#/staff/${tab}" class="on">Archivio pet · ${PET_LABEL[tab]}</a>` : ""}</nav>
+      <nav class="stabs" aria-label="Sezioni staff">${tabs.filter(t => !t[2]).map(([k, l]) => `<a href="#/staff/${k}" class="${k === tab ? "on" : ""}">${l}${k === "ordini" && st.cache.disputes ? `<span class="b">${st.cache.disputes}</span>` : ""}${k === "promozioni" && st.cache.proposals ? `<span class="b">${st.cache.proposals}</span>` : ""}${k === "oggi" && st.cache.rgTodo ? `<span class="b">${st.cache.rgTodo}</span>` : ""}${k === "fordini" && st.cache.feTodo ? `<span class="b">${st.cache.feTodo}</span>` : ""}</a>`).join("")}${tabs.some(t => t[2] && t[0] === tab) ? `<a href="#/staff/${tab}" class="on">Archivio pet · ${PET_LABEL[tab]}</a>` : ""}</nav>
       <div id="spane"><div class="loading"><span class="spin"></span></div></div></div>`;
   }
   async function render(tab, isNew) {
@@ -53,8 +57,9 @@ window.Staff = (() => {
     const app = $("#app");
     clearInterval(st.timer);
     if (!st.me) { app.innerHTML = st.mfa ? mfaView() : loginView(); return; }
-    const tabs = regali() ? (isMgr() ? [...TABS_RG_MGR, ...PET_TABS.map(k => [k, "", 1])] : TABS_RG_DRV) : (isMgr() ? TABS_MGR : TABS_DRV);
-    if (regali() && isMgr() && isNew) { try { const d = await rpc("gift_dashboard"); st.cache.rgTodo = d.richieste_nuove + d.bozze_da_inviare + d.eccezioni + d.da_preparare; } catch { st.cache.rgTodo = 0; } }
+    const tabs = felpe() ? (isMgr() ? TABS_FE_MGR : [["sicurezza", "Sicurezza"]]) : regali() ? (isMgr() ? [...TABS_RG_MGR, ...PET_TABS.map(k => [k, "", 1])] : TABS_RG_DRV) : (isMgr() ? TABS_MGR : TABS_DRV);
+    if (felpe() && isMgr() && isNew) { try { const d = await rpc("felpe_dashboard"); st.cache.feTodo = d.da_approvare + d.senza_link + d.pronti_stampa + d.bozze_printful + d.problemi; } catch { st.cache.feTodo = 0; } }
+    else if (regali() && isMgr() && isNew) { try { const d = await rpc("gift_dashboard"); st.cache.rgTodo = d.richieste_nuove + d.bozze_da_inviare + d.eccezioni + d.da_preparare; } catch { st.cache.rgTodo = 0; } }
     else if (isMgr() && isNew) { try { st.cache.promos = await rpc("promo_list"); st.cache.proposals = st.cache.promos.filter(x => x.status === "proposta").length; } catch { st.cache.proposals = 0; } }
     if (tab === "codici") tab = "promozioni";
     if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
@@ -828,6 +833,12 @@ window.Staff = (() => {
     const petIncassi = VIEWS.incassi;
     Object.assign(VIEWS, ext.VIEWS);
     VIEWS.incassi = (...a) => (regali() ? ext.VIEWS.incassi : petIncassi)(...a);
+    Object.assign(ACT, ext.ACT);
+  }
+  /* estensione Felpe (js/staff-felpe.js) */
+  if (window.StaffFelpe) {
+    const ext = window.StaffFelpe({ st, isMgr, reload, paint, render });
+    Object.assign(VIEWS, ext.VIEWS);
     Object.assign(ACT, ext.ACT);
   }
   return { render, ACT };

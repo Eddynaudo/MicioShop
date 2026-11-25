@@ -1,13 +1,13 @@
 {
   "name": "MicioShop",
   "short_name": "MicioShop",
-  "description": "Regali personalizzati e sorprese a domicilio. Tu scegli il pensiero, noi curiamo il regalo.",
+  "description": "Felpe con le nostre grafiche o con la tua foto, stampate su richiesta e spedite in tutta Italia.",
   "lang": "it",
   "start_url": "/?app=1",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#fbf7f0",
-  "theme_color": "#16355f",
+  "background_color": "#f5f3ee",
+  "theme_color": "#141414",
   "icons": [
     {
       "src": "img/icon-192.png",
@@ -30,12 +30,12 @@
   ],
   "shortcuts": [
     {
-      "name": "Crea il regalo",
+      "name": "Crea con la tua foto",
       "url": "/#/crea"
     },
     {
-      "name": "I miei regali",
-      "url": "/#/regali"
+      "name": "I miei ordini",
+      "url": "/#/ordini"
     }
   ]
 }

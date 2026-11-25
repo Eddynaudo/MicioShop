@@ -140,6 +140,7 @@ const zoneDays = z => (z.giorni || []).map(d => DAYS[d]).join(" e ");
 /* ===== carrello ===== */
 /* Sezione cane: si accende e spegne dall'area staff (Impostazioni o Magazzino). Lo staff negli ordini telefonici la vede sempre. */
 const isRegali = () => S.settings.businessLine === "regali" && !!window.Regali;
+const isFelpe = () => S.settings.businessLine === "felpe" && !!window.Felpe;
 const dogOn = () => S.settings.caneAttivo !== false || !!S.phoneOrder;
 function saveCart() { LS.set("ms_cart", S.cart); LS.set("ms_sub", S.sub); updateCartBadge(); }
 function qtyOf(id) { return (S.cart.find(l => l.id === id) || {}).qty || 0; }
@@ -151,7 +152,7 @@ function setQty(id, q) {
   if (q === 0) S.cart = S.cart.filter(x => x.id !== id); else if (l) l.qty = q; else S.cart.push({ id, qty: q });
   saveCart();
 }
-function updateCartBadge() { const n = S.cart.reduce((s, l) => s + l.qty, 0); $("#cartN").textContent = n; }
+function updateCartBadge() { if (isFelpe()) return window.Felpe.badge(); const n = S.cart.reduce((s, l) => s + l.qty, 0); $("#cartN").textContent = n; }
 function cartLines() { return S.cart.map(l => ({ ...l, p: S.byId[l.id] })).filter(l => l.p); }
 function subPossible() { return cartLines().some(l => l.p.subscribable); }
 function totals() {
@@ -475,7 +476,7 @@ function setPhoneOrder(on) {
 }
 function renderPhoneBar() {
   $("#phonebar").innerHTML = S.phoneOrder ? `<div class="phonebar">📞 Stai inserendo un ordine telefonico · <button class="lnk" data-act="phoneoff">Annulla</button></div>`
-    : (S.ready && !isRegali() && !shopOpen() ? `<div class="phonebar launch">🚀 MicioShop apre a breve · <a href="#/avvio">lascia il contatto e ricevi −${esc(S.settings.scontoBenvenuto || 10)}% sul primo ordine</a></div>` : "");
+    : (S.ready && !isRegali() && !isFelpe() && !shopOpen() ? `<div class="phonebar launch">🚀 MicioShop apre a breve · <a href="#/avvio">lascia il contatto e ricevi −${esc(S.settings.scontoBenvenuto || 10)}% sul primo ordine</a></div>` : "");
 }
 const AUTH_ERR = [[/invalid login/i, "Email o password non corretti"], [/already registered|already been registered/i, "Questa email è già registrata: accedi"],
   [/not confirmed/i, "Conferma prima la tua email: controlla la posta"], [/rate limit|too many/i, "Troppi tentativi: riprova tra qualche minuto"],
@@ -809,6 +810,7 @@ function gdprPanel() {
     <p class="tiny muted" style="margin-top:12px">Titolare: ${esc(c.name)}${c.piva ? ` · P.IVA ${esc(c.piva)}` : ""} · <a href="mailto:${esc(c.mail)}">${esc(c.mail)}</a></p>`, { noFocus: true });
 }
 function footer() {
+  if (isFelpe()) return window.Felpe.footer();
   if (isRegali()) return window.Regali.footer();
   const st = S.settings, wa = digits(st.whatsapp), c = company();
   return `<div class="wrap">
@@ -903,7 +905,7 @@ function pageAccount(arg) {
 function adminTheme() { try { return localStorage.getItem("ms_admin_tema") === "chiaro" ? "light" : "dark"; } catch { return "dark"; } }
 function applyAdmin(on) {
   const h = document.documentElement;
-  if (on) { h.dataset.admin = "1"; h.dataset.theme = adminTheme(); delete h.dataset.line; } else { delete h.dataset.admin; delete h.dataset.theme; if (S.ready && isRegali()) h.dataset.line = "regali"; }
+  if (on) { h.dataset.admin = "1"; h.dataset.theme = adminTheme(); delete h.dataset.line; } else { delete h.dataset.admin; delete h.dataset.theme; if (S.ready && isFelpe()) h.dataset.line = "felpe"; else if (S.ready && isRegali()) h.dataset.line = "regali"; }
   const b = $("#themebtn"); if (b) b.innerHTML = h.dataset.theme === "dark" ? "☀️ <span>Chiaro</span>" : "🌙 <span>Scuro</span>";
   const br = $(".brand"); if (br) br.setAttribute("href", on ? "#/staff" : "#/");
   const m = document.querySelector("meta[name=theme-color]"); if (m) m.content = on && h.dataset.theme === "dark" ? "#121016" : "#0b4fb3";
@@ -916,6 +918,7 @@ async function render() {
   const isNew = S.lastHash !== location.hash; S.lastHash = location.hash;
   document.body.dataset.page = r.page;
   applyAdmin(r.page === "staff");
+  if (S.ready && isFelpe() && r.page !== "staff") { $$("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === r.page)); await window.Felpe.render(r, isNew); return; }
   if (S.ready && isRegali() && r.page !== "staff") { $$("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === r.page)); await window.Regali.render(r, isNew); return; }
   const dog = !S.ready || dogOn(); document.documentElement.toggleAttribute("data-nocane", !dog);
   if (!dog && S.ready) {
@@ -1047,7 +1050,7 @@ const ACT = {
 };
 document.addEventListener("click", e => {
   const el = e.target.closest("[data-act]"); if (!el) return;
-  const fn = ACT[el.dataset.act] || (window.Staff && window.Staff.ACT[el.dataset.act]) || (window.Regali && window.Regali.ACT[el.dataset.act]);
+  const fn = ACT[el.dataset.act] || (window.Staff && window.Staff.ACT[el.dataset.act]) || (window.Felpe && window.Felpe.ACT[el.dataset.act]) || (window.Regali && window.Regali.ACT[el.dataset.act]);
   if (!fn) return;
   if (el.tagName === "BUTTON" || el.dataset.act === "nomin") e.preventDefault();
   fn(el, e);
@@ -1087,7 +1090,8 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.installEvt 
   });
   try { await loadCatalog(); }
   catch (e) { $("#app").innerHTML = `<div class="wrap empty"><div class="big">😿</div><h2>Non riusciamo a caricare il negozio</h2><p>${esc(errMsg(e))}</p><button class="btn btn-lilac" onclick="location.reload()">Riprova</button></div>`; return; }
-  if (isRegali()) window.Regali.setup();
+  if (isFelpe()) window.Felpe.setup();
+  else if (isRegali()) window.Regali.setup();
   $("#foot").innerHTML = footer();
   renderPhoneBar(); loadCustomer();
   const wa = digits(S.settings.whatsapp); if (wa) { const a = $("#wa"); a.href = `https://wa.me/${wa}`; a.hidden = false; }

@@ -20,8 +20,30 @@ http.createServer((q, s) => { let b = ""; q.on("data", c => b += c); q.on("end",
   if (!j.tools?.[0]?.input_schema?.properties) { s.end(JSON.stringify({ content: [{ type: "text", text: "senza schema" }], stop_reason: "end_turn" })); return; }
   s.end(JSON.stringify({ content, stop_reason: "tool_use", usage: { input_tokens: 120, output_tokens: 40 } }));
 }); }).listen(3002);
-http.createServer((q, s) => { const path = q.url.replace(/^\/rest\/v1/, ""); let b = []; q.on("data", c => b.push(c)); q.on("end", async () => {
+http.createServer((q, s) => {
+  if (q.url.startsWith("/storage/v1/object/sign/")) { s.writeHead(200, { "content-type": "application/json" }); s.end(JSON.stringify({ signedURL: q.url.replace("/storage/v1", "") + "?token=firmato" })); return; }
+  const path = q.url.replace(/^\/rest\/v1/, ""); let b = []; q.on("data", c => b.push(c)); q.on("end", async () => {
   const h = { ...q.headers }; delete h.host; delete h["content-length"];
   const r = await fetch("http://127.0.0.1:3001" + path, { method: q.method, headers: h, body: q.method === "GET" ? undefined : Buffer.concat(b) });
   s.writeHead(r.status, { "content-type": "application/json" }); s.end(await r.text());
 }); }).listen(3003);
+
+// finto Printful (porta 3004)
+const pfLog = [];
+http.createServer((q, s) => { let b = ""; q.on("data", c => b += c); q.on("end", () => {
+  const j = b ? JSON.parse(b) : null; const send = (st, result) => { s.writeHead(st, { "content-type": "application/json" }); s.end(JSON.stringify({ code: st, result })); };
+  if (q.url === "/__log") { s.end(JSON.stringify(pfLog)); return; }
+  if (q.headers.authorization !== "Bearer pf-finto") return send(401, "Invalid token");
+  pfLog.push({ m: q.method, u: q.url, b: j });
+  const costs = { currency: "EUR", subtotal: "27.50", shipping: "5.29", vat: "7.21", tax: "0.00", total: "40.00" };
+  if (q.url === "/stores") return send(200, [{ id: 1, name: "MicioShop", type: "native" }]);
+  if (q.url === "/products/146") return send(200, { product: { id: 146, title: "Unisex Heavy Blend Hoodie", brand: "Gildan", model: "18500", files: [{ type: "front" }, { type: "back" }] },
+    variants: [{ id: 5530, size: "S", color: "Black", color_code: "#0b0b0b", price: "27.50", in_stock: true }, { id: 5531, size: "M", color: "Black", color_code: "#0b0b0b", price: "27.50", in_stock: true },
+      { id: 5541, size: "M", color: "White", color_code: "#ffffff", price: "27.50", in_stock: true }] });
+  if (q.url === "/orders/estimate-costs") return send(200, { costs, retail_costs: {} });
+  if (q.url === "/orders?confirm=false") return send(200, { id: 777001, status: "draft", costs, dashboard_url: "https://www.printful.com/dashboard?order_id=777001" });
+  if (q.url === "/orders/777001/confirm") return send(200, { id: 777001, status: "pending", costs });
+  if (q.url === "/orders/777001") return send(200, { id: 777001, status: "fulfilled", costs, shipments: [{ carrier: "GLS", tracking_number: "GLS123", tracking_url: "https://gls.example/GLS123" }] });
+  if (q.url === "/webhooks") return send(200, { url: j.url, types: j.types });
+  send(404, "Not found");
+}); }).listen(3004);
