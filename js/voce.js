@@ -197,13 +197,14 @@ async function vVoci() {
 }
 
 /* ===== NUOVA VOCE (procedura guidata) ===== */
+/* prima si parla liberamente (più naturale), poi qualche lettura facoltativa per dare varietà di toni */
 const PASSI = [
-  ["Tono naturale", "Buongiorno, mi presento. Questa è la mia voce quando parlo con calma, come farei con un amico seduto di fronte a me. Non ho fretta e non devo convincere nessuno: racconto soltanto com'è andata la giornata, tra un caffè, qualche telefonata e una passeggiata prima di cena."],
-  ["Racconto", "Quella mattina il porto era ancora addormentato. Le barche dondolavano piano e l'aria sapeva di sale e di pane appena sfornato. Un vecchio pescatore sistemava le reti senza alzare lo sguardo, come se il mare gli avesse già raccontato tutto quello che c'era da sapere."],
-  ["Con entusiasmo", "Ce l'abbiamo fatta! Non ci credeva nessuno, e invece eccoci qui. È stato faticoso, certo, ma che soddisfazione! Adesso festeggiamo come si deve: chiamate tutti, apparecchiate la tavola grande e preparatevi, perché questa è soltanto la prima di tante belle notizie!"],
-  ["Domande e pause", "Ti sei mai chiesto perché certe voci si ricordano per sempre? Sarà il timbro, il ritmo, oppure quel modo particolare di fare una pausa... proprio prima della parola giusta? Io credo che dipenda da una cosa sola: da quanto chi parla crede davvero in quello che dice."],
-  ["Lento e riflessivo", "A volte basta poco. Una finestra aperta, il rumore lontano della pioggia, un pensiero che arriva senza bussare. In quei momenti il tempo rallenta, e ci si accorge che le cose importanti erano lì da sempre, semplici, in attesa che qualcuno si fermasse ad ascoltarle."],
-  ["Numeri e nomi", "L'appuntamento è per giovedì ventisei novembre, alle diciassette e trenta, in via Garibaldi quarantadue, al terzo piano. Ricordati di portare due copie del documento, il codice numero ottomilacinquecentoventi e di chiamare la signora Bianchi, oppure il dottor Ferrari, entro le dodici."]
+  { t: "Presentati", libero: true, spunti: ["Come ti chiami e di dove sei", "Che lavoro fai e come ci sei arrivato", "Cosa ti piace fare nel tempo libero"] },
+  { t: "Una giornata tipo", libero: true, spunti: ["A che ora ti svegli e cosa fai per prima cosa", "Il lavoro, gli impegni, le persone che senti", "Come passi la sera e cosa ti fa finire bene la giornata"] },
+  { t: "Un bel ricordo", libero: true, spunti: ["Un viaggio, una festa o una giornata speciale", "Dov'eri, con chi, cosa è successo", "Perché te lo ricordi ancora"] },
+  { t: "Racconto", testo: "Quella mattina il porto era ancora addormentato. Le barche dondolavano piano e l'aria sapeva di sale e di pane appena sfornato. Un vecchio pescatore sistemava le reti senza alzare lo sguardo, come se il mare gli avesse già raccontato tutto quello che c'era da sapere." },
+  { t: "Domande e pause", testo: "Ti sei mai chiesto perché certe voci si ricordano per sempre? Sarà il timbro, il ritmo, oppure quel modo particolare di fare una pausa... proprio prima della parola giusta? Io credo che dipenda da una cosa sola: da quanto chi parla crede davvero in quello che dice." },
+  { t: "Numeri e nomi", testo: "L'appuntamento è per giovedì ventisei novembre, alle diciassette e trenta, in via Garibaldi quarantadue, al terzo piano. Ricordati di portare due copie del documento, il codice numero ottomilacinquecentoventi e di chiamare la signora Bianchi, oppure il dottor Ferrari, entro le dodici." }
 ];
 const W = { step: 0, voice: null, name: "", person: "", mine: true, consent: null, takes: [], idx: 0, log: [], demo: null, error: null, done: false };
 const resetW = () => Object.assign(W, { step: 0, voice: null, name: "", person: "", mine: true, consent: null, takes: [], idx: 0, log: [], demo: null, error: null, done: false, busy: false });
@@ -211,8 +212,8 @@ const takeSecs = () => W.takes.reduce((s, t) => s + (t ? t.q.dur : 0), 0);
 async function vNuova(arg) {
   if (arg && (!W.voice || W.voice.id !== arg)) { resetW(); const v = ok(await sb.from("voices").select("*").eq("id", arg).maybeSingle()); if (!v || v.status === "eliminata") { location.hash = "#/"; return ""; } W.voice = v; W.name = v.name; W.person = v.person_name; W.mine = v.is_mine; W.step = 1; }
   const head = `<p class="small"><a href="#/" data-act="wexit">← Voci</a></p><div class="steps">${[0, 1, 2, 3].map(i => `<i class="${i <= W.step ? "on" : ""}"></i>`).join("")}</div>`;
-  const recUI = (kind, has) => `<div class="orbwrap"><canvas data-orb></canvas><button class="orbbtn" type="button" data-act="rec" data-kind="${kind}" aria-label="Registra">${ICON.mic}</button></div>
-    <div class="timer" id="timer">0:00</div><div class="meter"><i id="meter"></i></div><p class="small muted" style="text-align:center;margin-top:8px" id="rechint">${has ? "Tocca per registrare di nuovo" : "Tocca la sfera e leggi il testo ad alta voce"}</p>`;
+  const recUI = (kind, has, free) => `<div class="orbwrap"><canvas data-orb></canvas><button class="orbbtn" type="button" data-act="rec" data-kind="${kind}" aria-label="Registra">${ICON.mic}</button></div>
+    <div class="timer" id="timer">0:00</div><div class="meter"><i id="meter"></i></div><p class="small muted" style="text-align:center;margin-top:8px" id="rechint">${has ? "Tocca per registrare di nuovo" : free ? "Tocca la sfera e parla come se lo raccontassi a un amico" : "Tocca la sfera e leggi il testo ad alta voce"}</p>`;
   if (W.step === 0) return head + `<h1>Di chi è la voce?</h1><p class="muted" style="margin:6px 0 16px">Puoi clonare la tua voce, oppure quella di un'altra persona che è lì con te e dà il suo consenso a voce.</p>
     <div class="card"><div class="seg" style="margin-bottom:16px"><button type="button" class="${W.mine ? "on" : ""}" data-act="wmine" data-v="1">È la mia voce</button><button type="button" class="${W.mine ? "" : "on"}" data-act="wmine" data-v="0">Di un'altra persona</button></div>
       <label class="f"><span>${W.mine ? "Il tuo nome e cognome" : "Nome e cognome della persona"}</span><input class="in" id="w_person" value="${esc(W.person)}" maxlength="80" autocomplete="${W.mine ? "name" : "off"}" placeholder="Come lo pronuncerà nella frase di consenso"></label>
@@ -226,19 +227,20 @@ async function vNuova(arg) {
     ${W.consent ? `<div class="card" style="margin-top:14px"><div data-slot="consent"></div><p class="small ${W.consent.q.verdict === "ok" ? "ok" : W.consent.q.verdict === "bad" ? "bad" : "warnc"}" style="margin:10px 0 0">${esc(W.consent.q.msg)}</p></div>` : ""}
     <button class="btn btn-pri btn-block" style="margin-top:16px" data-act="wnext" ${W.consent && W.consent.q.verdict !== "bad" ? "" : "disabled"}>Avanti</button>`;
   if (W.step === 2) { const secs = takeSecs(), p = PASSI[W.idx], cur = W.takes[W.idx], n = W.takes.filter(Boolean).length;
-    return head + `<h1>Le letture</h1><p class="muted" style="margin:6px 0 4px">Leggi i testi con il tono indicato. Più letture fai, più la voce sarà fedele: l'ideale sono <b>almeno 2 minuti</b>.</p>
+    return head + `<h1>Parliamo un po'</h1><p class="muted" style="margin:6px 0 4px">Niente da imparare: rispondi con calma, come viene. Più parli, più la voce sarà fedele: l'ideale sono <b>almeno 2 minuti</b> in tutto. Le letture in fondo sono facoltative.</p>
     <div class="row" style="align-items:center;gap:18px;margin:10px 0"><div class="ring" style="--p:${Math.min(100, secs / 120 * 100)}"><b>${mmss(secs)}<small>di 2:00</small></b></div>
-      <div class="takes" style="flex:1;min-width:210px;margin:0">${PASSI.map((x, i) => `<button type="button" class="take ${i === W.idx ? "on" : ""} ${W.takes[i] ? "done" : ""}" data-act="wpick" data-i="${i}"><i class="n">${W.takes[i] ? "✓" : i + 1}</i><span>${x[0]}</span>${W.takes[i] ? `<small class="muted">${mmss(W.takes[i].q.dur)}</small>` : ""}</button>`).join("")}</div></div>
-    <div class="prompter"><small>${W.idx + 1} di ${PASSI.length} · ${p[0]}</small>${esc(p[1])}</div>
-    ${recUI("take", !!cur)}
+      <div class="takes" style="flex:1;min-width:210px;margin:0">${PASSI.map((x, i) => `<button type="button" class="take ${i === W.idx ? "on" : ""} ${W.takes[i] ? "done" : ""}" data-act="wpick" data-i="${i}"><i class="n">${W.takes[i] ? "✓" : i + 1}</i><span>${x.t}${x.libero ? "" : ` <small class="muted">· lettura</small>`}</span>${W.takes[i] ? `<small class="muted">${mmss(W.takes[i].q.dur)}</small>` : ""}</button>`).join("")}</div></div>
+    ${p.libero ? `<div class="prompter"><small>${W.idx + 1} di ${PASSI.length} · parla liberamente</small>${esc(p.t)}<ul class="spunti">${p.spunti.map(x => `<li>${esc(x)}</li>`).join("")}</ul><span class="small muted">Non serve seguire l'ordine: sono solo spunti. Da 30 secondi a 2 minuti.</span></div>`
+      : `<div class="prompter"><small>${W.idx + 1} di ${PASSI.length} · lettura facoltativa · ${esc(p.t)}</small>${esc(p.testo)}</div>`}
+    ${recUI("take", !!cur, p.libero)}
     ${cur ? `<div class="card" style="margin-top:14px"><div data-slot="take"></div><p class="small ${cur.q.verdict === "ok" ? "ok" : cur.q.verdict === "bad" ? "bad" : "warnc"}" style="margin:10px 0 0">${esc(cur.q.msg)}</p></div>` : ""}
-    <div class="row" style="margin-top:16px"><button class="btn" style="flex:1" data-act="wback">Indietro</button><button class="btn btn-pri" style="flex:2" data-act="wnext" ${secs >= 45 && n >= 2 ? "" : "disabled"}>${secs >= 45 && n >= 2 ? "Crea la voce" : "Servono almeno 2 letture"}</button></div>
-    ${secs >= 45 && secs < 110 ? `<p class="small muted" style="text-align:center;margin-top:8px">Puoi già creare la voce, ma con tutte le letture viene meglio.</p>` : ""}`; }
+    <div class="row" style="margin-top:16px"><button class="btn" style="flex:1" data-act="wback">Indietro</button><button class="btn btn-pri" style="flex:2" data-act="wnext" ${secs >= 45 && n >= 2 ? "" : "disabled"}>${secs >= 45 && n >= 2 ? "Crea la voce" : "Servono almeno 2 registrazioni"}</button></div>
+    ${secs >= 45 && secs < 110 ? `<p class="small muted" style="text-align:center;margin-top:8px">Puoi già creare la voce, ma con un po' più di voce viene meglio.</p>` : ""}`; }
   return head + `<h1>${W.done ? "La voce è pronta" : W.error ? "Qualcosa non è andato" : "Sto creando la voce…"}</h1>
     <div class="orbwrap" style="margin-top:10px"><canvas data-orb></canvas></div>
     ${W.done ? "" : `<div class="progress"><i style="width:${W.pct || 4}%"></i></div>`}
     <ul class="small muted" style="padding-left:18px">${W.log.map(l => `<li>${esc(l)}</li>`).join("")}</ul>
-    ${W.error ? `<div class="note bad">${esc(W.error)}</div><div class="row"><button class="btn" style="flex:1" data-act="wredo">${/consenso/i.test(W.error) ? "Rifai il consenso" : "Torna alle letture"}</button><button class="btn btn-pri" style="flex:1" data-act="wretry">Riprova</button></div>` : ""}
+    ${W.error ? `<div class="note bad">${esc(W.error)}</div><div class="row"><button class="btn" style="flex:1" data-act="wredo">${/consenso/i.test(W.error) ? "Rifai il consenso" : "Torna alle registrazioni"}</button><button class="btn btn-pri" style="flex:1" data-act="wretry">Riprova</button></div>` : ""}
     ${W.done ? `<div class="card result"><p style="margin-bottom:10px"><b>Ascolta: è la voce di ${esc(W.person.split(" ")[0])}, generata.</b></p><div data-slot="demo"></div>${W.demoErr ? `<p class="small warnc">${esc(W.demoErr)}</p>` : ""}</div>
       <a class="btn btn-pri btn-block" style="margin-top:16px" href="#/studio/${W.voice.id}">Apri lo studio</a>` : ""}`;
 }
@@ -249,7 +251,7 @@ async function createVoice() {
     const id = W.voice.id, ts = Date.now().toString(36), takes = W.takes.filter(Boolean), up = async (path, blob) => { const r = await sb.storage.from("voci").upload(path, blob, { contentType: "audio/wav" }); if (r.error) throw r.error; return path; };
     step("Carico la registrazione del consenso", 10);
     const cpath = await up(`v/${id}/consenso-${ts}.wav`, W.consent.blob), paths = [];
-    for (let i = 0; i < takes.length; i++) { step(`Carico la lettura ${i + 1} di ${takes.length}`, 12 + Math.round((i + 1) / takes.length * 38)); paths.push(await up(`v/${id}/lettura-${i + 1}-${ts}.wav`, takes[i].blob)); }
+    for (let i = 0; i < takes.length; i++) { step(`Carico la registrazione ${i + 1} di ${takes.length}`, 12 + Math.round((i + 1) / takes.length * 38)); paths.push(await up(`v/${id}/lettura-${i + 1}-${ts}.wav`, takes[i].blob)); }
     await rpc("voce_set_audio", { p_voice: id, p_consent: cpath, p_samples: paths, p_seconds: Math.round(takeSecs()) });
     step("Controllo il consenso e creo la voce (può volerci un minuto)", 62);
     await api("clona", { voice_id: id });
@@ -351,7 +353,7 @@ function mountAll() {
 let recT = null, lastPage = "";
 function stopRecUI() { clearInterval(recT); recT = null; }
 async function toggleRec(btn) {
-  const kind = btn.dataset.kind, max = { consent: 30, take: 60, parla: 120 }[kind], min = { consent: 4, take: 8, parla: 1.5 }[kind];
+  const kind = btn.dataset.kind, max = { consent: 30, take: PASSI[W.idx] && PASSI[W.idx].libero ? 150 : 60, parla: 120 }[kind], min = { consent: 4, take: 8, parla: 1.5 }[kind];
   if (Mic.on) {
     stopRecUI(); const { pcm, rate } = Mic.stop(), q = analyze(pcm, rate, min), rec = { blob: wavBlob(levelUp(pcm), rate), q };
     if (kind === "consent") W.consent = rec; else if (kind === "take") { W.takes[W.idx] = q.verdict === "bad" ? null : rec; if (q.verdict === "bad") toast(q.msg, 1); else if (W.idx < PASSI.length - 1 && !W.takes[W.idx + 1] && q.verdict === "ok") { /* resta qui per riascoltare */ } }

@@ -164,3 +164,4 @@ details.adv summary::after{content:"＋";color:var(--muted)} details.adv[open] s
 code{background:rgba(255,255,255,.1);border-radius:6px;padding:1px 6px;font-size:.88em}
 ol.howto{padding-left:20px;margin:8px 0}.howto li{margin-bottom:6px}
 @media (max-width:560px){.clip .h{flex-direction:column}.clip .acts{align-self:flex-end}}
+.prompter .spunti{margin:10px 0 12px;padding-left:1.2em;font-weight:500;font-size:.92em;color:var(--muted)}.prompter .spunti li{margin:4px 0}
