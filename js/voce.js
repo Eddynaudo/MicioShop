@@ -178,7 +178,7 @@ const shell = (page, inner) => `<div class="shell"><nav class="nav" aria-label="
 const route = () => { const p = location.hash.replace(/^#\/?/, "").split("/"); return { page: p[0] || "", arg: p[1] || "" }; };
 async function loadVoices() { S.voices = ok(await sb.from("voices").select("*").neq("status", "eliminata").order("created_at")); return S.voices; }
 const ready = () => S.voices.filter(v => v.status === "pronta");
-const consentBadge = v => v.consent_verified === true ? `<span class="badge ok">✓ consenso verificato</span>` : v.consent_path ? `<span class="badge warn">consenso da riascoltare</span>` : `<span class="badge bad">senza consenso</span>`;
+const consentBadge = v => v.is_mine && !v.consent_path ? "" : v.consent_verified === true ? `<span class="badge ok">✓ consenso verificato</span>` : v.consent_path ? `<span class="badge warn">consenso da riascoltare</span>` : `<span class="badge bad">senza consenso</span>`;
 
 /* ===== VOCI ===== */
 async function vVoci() {
@@ -202,6 +202,7 @@ const PASSI = [
   { t: "Presentati", libero: true, spunti: ["Come ti chiami e di dove sei", "Che lavoro fai e come ci sei arrivato", "Cosa ti piace fare nel tempo libero"] },
   { t: "Una giornata tipo", libero: true, spunti: ["A che ora ti svegli e cosa fai per prima cosa", "Il lavoro, gli impegni, le persone che senti", "Come passi la sera e cosa ti fa finire bene la giornata"] },
   { t: "Un bel ricordo", libero: true, spunti: ["Un viaggio, una festa o una giornata speciale", "Dov'eri, con chi, cosa è successo", "Perché te lo ricordi ancora"] },
+  { t: "Di quello che vuoi", libero: true, spunti: ["Qualsiasi argomento: lavoro, sport, una notizia, un'idea", "Puoi saltare da un discorso all'altro", "Parla con il tuo ritmo di sempre, anche con le pause"] },
   { t: "Racconto", testo: "Quella mattina il porto era ancora addormentato. Le barche dondolavano piano e l'aria sapeva di sale e di pane appena sfornato. Un vecchio pescatore sistemava le reti senza alzare lo sguardo, come se il mare gli avesse già raccontato tutto quello che c'era da sapere." },
   { t: "Domande e pause", testo: "Ti sei mai chiesto perché certe voci si ricordano per sempre? Sarà il timbro, il ritmo, oppure quel modo particolare di fare una pausa... proprio prima della parola giusta? Io credo che dipenda da una cosa sola: da quanto chi parla crede davvero in quello che dice." },
   { t: "Numeri e nomi", testo: "L'appuntamento è per giovedì ventisei novembre, alle diciassette e trenta, in via Garibaldi quarantadue, al terzo piano. Ricordati di portare due copie del documento, il codice numero ottomilacinquecentoventi e di chiamare la signora Bianchi, oppure il dottor Ferrari, entro le dodici." }
@@ -210,14 +211,14 @@ const W = { step: 0, voice: null, name: "", person: "", mine: true, consent: nul
 const resetW = () => Object.assign(W, { step: 0, voice: null, name: "", person: "", mine: true, consent: null, takes: [], idx: 0, log: [], demo: null, error: null, done: false, busy: false });
 const takeSecs = () => W.takes.reduce((s, t) => s + (t ? t.q.dur : 0), 0);
 async function vNuova(arg) {
-  if (arg && (!W.voice || W.voice.id !== arg)) { resetW(); const v = ok(await sb.from("voices").select("*").eq("id", arg).maybeSingle()); if (!v || v.status === "eliminata") { location.hash = "#/"; return ""; } W.voice = v; W.name = v.name; W.person = v.person_name; W.mine = v.is_mine; W.step = 1; }
+  if (arg && (!W.voice || W.voice.id !== arg)) { resetW(); const v = ok(await sb.from("voices").select("*").eq("id", arg).maybeSingle()); if (!v || v.status === "eliminata") { location.hash = "#/"; return ""; } W.voice = v; W.name = v.name; W.person = v.person_name; W.mine = v.is_mine; W.step = v.is_mine ? 2 : 1; }
   const head = `<p class="small"><a href="#/" data-act="wexit">← Voci</a></p><div class="steps">${[0, 1, 2, 3].map(i => `<i class="${i <= W.step ? "on" : ""}"></i>`).join("")}</div>`;
   const recUI = (kind, has, free) => `<div class="orbwrap"><canvas data-orb></canvas><button class="orbbtn" type="button" data-act="rec" data-kind="${kind}" aria-label="Registra">${ICON.mic}</button></div>
     <div class="timer" id="timer">0:00</div><div class="meter"><i id="meter"></i></div><p class="small muted" style="text-align:center;margin-top:8px" id="rechint">${has ? "Tocca per registrare di nuovo" : free ? "Tocca la sfera e parla come se lo raccontassi a un amico" : "Tocca la sfera e leggi il testo ad alta voce"}</p>`;
-  if (W.step === 0) return head + `<h1>Di chi è la voce?</h1><p class="muted" style="margin:6px 0 16px">Puoi clonare la tua voce, oppure quella di un'altra persona che è lì con te e dà il suo consenso a voce.</p>
+  if (W.step === 0) return head + `<h1>Nuova voce</h1><p class="muted" style="margin:6px 0 16px">Per la tua voce basta parlare qualche minuto. Per la voce di un'altra persona serve anche il suo consenso detto a voce.</p>
     <div class="card"><div class="seg" style="margin-bottom:16px"><button type="button" class="${W.mine ? "on" : ""}" data-act="wmine" data-v="1">È la mia voce</button><button type="button" class="${W.mine ? "" : "on"}" data-act="wmine" data-v="0">Di un'altra persona</button></div>
-      <label class="f"><span>${W.mine ? "Il tuo nome e cognome" : "Nome e cognome della persona"}</span><input class="in" id="w_person" value="${esc(W.person)}" maxlength="80" autocomplete="${W.mine ? "name" : "off"}" placeholder="Come lo pronuncerà nella frase di consenso"></label>
-      <label class="f"><span>Nome della voce nell'app</span><input class="in" id="w_name" value="${esc(W.name)}" maxlength="60" placeholder="Per esempio: La mia voce"></label>
+      ${W.mine ? "" : `<label class="f"><span>Nome e cognome della persona</span><input class="in" id="w_person" value="${esc(W.person)}" maxlength="80" autocomplete="off" placeholder="Come lo pronuncerà nella frase di consenso"></label>`}
+      <label class="f"><span>Nome della voce nell'app</span><input class="in" id="w_name" value="${esc(W.name)}" maxlength="60" placeholder="${W.mine ? "Per esempio: La mia voce" : "Per esempio: Voce di Luca"}"></label>
       ${W.mine ? "" : `<div class="note warn">Registra solo persone presenti e d'accordo. Clonare la voce di qualcuno senza il suo consenso è vietato: l'app controlla che la frase di consenso si senta davvero nella registrazione.</div>`}
       <button class="btn btn-pri btn-block" data-act="wstart">Avanti</button></div>
     <div class="note" style="margin-top:14px"><b>Per un risultato fedele:</b> stanza silenziosa, telefono a 15–20 cm dalla bocca, voce naturale. Le cuffie con microfono vanno benissimo.</div>`;
@@ -249,11 +250,11 @@ async function createVoice() {
   const step = (t, pct) => { W.log.push(t); W.pct = pct; paint(); };
   try {
     const id = W.voice.id, ts = Date.now().toString(36), takes = W.takes.filter(Boolean), up = async (path, blob) => { const r = await sb.storage.from("voci").upload(path, blob, { contentType: "audio/wav" }); if (r.error) throw r.error; return path; };
-    step("Carico la registrazione del consenso", 10);
-    const cpath = await up(`v/${id}/consenso-${ts}.wav`, W.consent.blob), paths = [];
+    if (W.consent) step("Carico la registrazione del consenso", 10);
+    const cpath = W.consent ? await up(`v/${id}/consenso-${ts}.wav`, W.consent.blob) : null, paths = [];
     for (let i = 0; i < takes.length; i++) { step(`Carico la registrazione ${i + 1} di ${takes.length}`, 12 + Math.round((i + 1) / takes.length * 38)); paths.push(await up(`v/${id}/lettura-${i + 1}-${ts}.wav`, takes[i].blob)); }
     await rpc("voce_set_audio", { p_voice: id, p_consent: cpath, p_samples: paths, p_seconds: Math.round(takeSecs()) });
-    step("Controllo il consenso e creo la voce (può volerci un minuto)", 62);
+    step(W.consent ? "Controllo il consenso e creo la voce (può volerci un minuto)" : "Creo la voce (può volerci un minuto)", 62);
     await api("clona", { voice_id: id });
     step("Preparo un primo ascolto", 88);
     W.demoErr = null;
@@ -391,12 +392,12 @@ const ACT = {
     if (!await ask({ title: `Eliminare «${v.name}»?`, text: "La voce viene cancellata dal motore vocale insieme alle registrazioni e al consenso. Gli audio già generati restano nell'archivio finché non li elimini. Non si può annullare.", okText: "Elimina", danger: true })) return;
     el.disabled = true; try { await api("elimina_voce", { voice_id: v.id }); if (St.voice === v.id) St.voice = null; toast("Voce eliminata"); paint(); } catch (e) { el.disabled = false; fail(e); } },
   /* procedura guidata */
-  wmine: el => { W.person = $("#w_person").value; W.name = $("#w_name").value; W.mine = el.dataset.v === "1"; paint(); },
-  wstart: async el => { W.person = $("#w_person").value.trim(); W.name = $("#w_name").value.trim() || (W.mine ? "La mia voce" : "Voce di " + W.person.split(" ")[0]);
-    if (W.person.split(/\s+/).filter(Boolean).length < 2) return toast("Scrivi nome e cognome", 1);
-    el.disabled = true; try { W.voice = await rpc("voce_create", { p: { name: W.name, person_name: W.person, is_mine: W.mine } }); W.step = 1; paint(); } catch (e) { el.disabled = false; fail(e); } },
+  wmine: el => { if ($("#w_person")) W.person = $("#w_person").value; W.name = $("#w_name").value; W.mine = el.dataset.v === "1"; paint(); },
+  wstart: async el => { W.person = W.mine ? (S.me.name || S.me.username || "Eddy") : $("#w_person").value.trim(); W.name = $("#w_name").value.trim() || (W.mine ? "La mia voce" : "Voce di " + W.person.split(" ")[0]);
+    if (!W.mine && W.person.split(/\s+/).filter(Boolean).length < 2) return toast("Scrivi nome e cognome della persona", 1);
+    el.disabled = true; try { W.voice = await rpc("voce_create", { p: { name: W.name, person_name: W.person, is_mine: W.mine } }); W.step = W.mine ? 2 : 1; paint(); } catch (e) { el.disabled = false; fail(e); } },
   wnext: () => { if (Mic.on) return toast("Ferma prima la registrazione", 1); if (W.step === 1) { W.step = 2; paint(); scrollTo(0, 0); } else if (W.step === 2) { Mic.close(); createVoice(); scrollTo(0, 0); } },
-  wback: () => { if (Mic.on) return; W.step = 1; paint(); },
+  wback: () => { if (Mic.on) return; W.step = W.mine ? 0 : 1; if (W.mine) { W.voice = null; W.takes = []; } paint(); },
   wpick: el => { if (Mic.on) return toast("Ferma prima la registrazione", 1); W.idx = +el.dataset.i; paint(); },
   wretry: () => createVoice(),
   wredo: () => { W.step = /consenso/i.test(W.error || "") ? 1 : 2; if (W.step === 1) W.consent = null; W.error = null; paint(); },

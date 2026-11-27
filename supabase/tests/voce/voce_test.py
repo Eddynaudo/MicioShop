@@ -25,11 +25,12 @@ def check(name, cond, info=""):
 
 s, r = rest("voce_create", {"p": {"name": "Voce di prova", "person_name": "Mario Rossi", "is_mine": True}}, ANON); check("il pubblico non crea voci", s >= 400, (s, r))
 s, r = rest("voce_create", {"p": {"name": "Voce di prova", "person_name": "Mario Rossi", "is_mine": True}}, DRV); check("l'autista non crea voci", s >= 400, (s, r))
-s, v = rest("voce_create", {"p": {"name": "Voce di prova", "person_name": "Mario Rossi", "is_mine": True}})
+s, v = rest("voce_create", {"p": {"name": "Voce di prova", "person_name": "Mario Rossi", "is_mine": False}})
 check("voce creata con frase di consenso con nome e data", s == 200 and "Io, Mario Rossi, acconsento" in v["consent_text"] and v["status"] == "bozza", (s, v))
 vid = v["id"]; pre = f"v/{vid}/"
 s, r = call({"action": "clona", "voice_id": vid}); check("senza consenso non si clona", s == 400 and "consenso" in r["error"], (s, r))
 put(pre + "consenso.wav"); put(pre + "c1.wav"); put(pre + "c2.wav"); put("v/altra/c9.wav")
+s, r = rest("voce_set_audio", {"p_voice": vid, "p_consent": None, "p_samples": [pre + "c1.wav", pre + "c2.wav"], "p_seconds": 95}); check("voce di un'altra persona: senza consenso rifiutata", s >= 400 and "consenso" in str(r), (s, r))
 s, r = rest("voce_set_audio", {"p_voice": vid, "p_consent": pre + "consenso.wav", "p_samples": ["v/altra/c9.wav"], "p_seconds": 90}); check("campioni fuori dalla cartella della voce rifiutati", s >= 400, (s, r))
 s, r = rest("voce_set_audio", {"p_voice": vid, "p_consent": pre + "consenso.wav", "p_samples": [pre + "c1.wav", pre + "manca.wav"], "p_seconds": 90}); check("campione non caricato rifiutato", s >= 400, (s, r))
 s, r = rest("voce_set_audio", {"p_voice": vid, "p_consent": pre + "consenso.wav", "p_samples": [pre + "c1.wav"], "p_seconds": 12}); check("meno di 30 secondi rifiutati", s >= 400, (s, r))
@@ -69,4 +70,9 @@ s, r = call({"action": "elimina_voce", "voice_id": vid}); f = state()["files"]
 check("voce eliminata: tolta dal motore, registrazioni e consenso cancellati", s == 200 and not any(x.startswith("voci/" + pre) for x in f) and any(x["m"] == "DELETE" for x in state()["log"]) and sql(f"select status || '|' || coalesce(eleven_voice_id, '-') || '|' || cardinality(sample_paths) from voices where id='{vid}'") == "eliminata|-|0", (s, r, f))
 s, r = call({"action": "parla", "voice_id": vid, "text": "Ciao"}); check("voce eliminata non più utilizzabile", s == 400, (s, r))
 check("registro non cancellabile", "Non si cancella" in subprocess.run(["psql", "-h", "/tmp", "-p", "5433", "-U", "postgres", "-d", "micio", "-c", "delete from voice_events"], capture_output=True, text=True).stderr)
+s, m = rest("voce_create", {"p": {"name": "La mia voce", "person_name": "Eddy", "is_mine": True}}); mid = m["id"]; mp = f"v/{mid}/"
+put(mp + "a1.wav"); put(mp + "a2.wav")
+s, r = rest("voce_set_audio", {"p_voice": mid, "p_consent": None, "p_samples": [mp + "a1.wav", mp + "a2.wav"], "p_seconds": 80}); check("la mia voce: audio senza consenso accettato", s in (200, 204), (s, r))
+n_stt = len([x for x in state()["log"] if x["u"] == "/v1/speech-to-text"])
+s, r = call({"action": "clona", "voice_id": mid}); check("la mia voce: clonata senza trascrizione del consenso", s == 200 and r["consenso_verificato"] is None and len([x for x in state()["log"] if x["u"] == "/v1/speech-to-text"]) == n_stt and sql(f"select status from voices where id='{mid}'") == "pronta", (s, r))
 print(f"RISULTATO: {ok}/{n}"); fn.terminate()

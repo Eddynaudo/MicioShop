@@ -1,7 +1,7 @@
 // Timbro · studio vocale privato (Supabase Edge Function "voce")
 // Azioni (solo staff, verificato dal database con il suo token): stato, clona, parla, trasforma, elimina_voce, elimina_clip.
 // Il motore è ElevenLabs: la chiave ELEVENLABS_API_KEY sta solo nei Secrets di Supabase, mai nel browser.
-// Regola fissa: una voce si clona solo se esiste la registrazione del consenso e la frase di consenso viene riconosciuta.
+// Regola fissa: la voce di un'altra persona si clona solo con la registrazione del consenso e la frase riconosciuta; la propria voce non lo richiede.
 
 const URL_DB = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -84,13 +84,13 @@ async function act(action: string, body: any, uid: string) {
 
   if (action === "clona") {
     const v = await voiceOf(body.voice_id);
-    if (!v.consent_path) throw new Fail("Manca la registrazione del consenso: senza consenso non si clona una voce");
+    if (!v.consent_path && !v.is_mine) throw new Fail("Manca la registrazione del consenso: la voce di un'altra persona si clona solo con il suo consenso");
     if (!(v.sample_paths ?? []).length || v.sample_seconds < 30) throw new Fail("Servono almeno 30 secondi di registrazione");
     await rpc("voce_srv_set", { p_voice: v.id, p: { status: "in_clonazione", error: null, event: "clonazione_avviata" } });
     try {
       // 1) il consenso: la frase deve sentirsi davvero nella registrazione
       let transcript = "", verified: boolean | null = null;
-      try {
+      if (v.consent_path) try {   // la propria voce non ha consenso da controllare
         const f = new FormData(); f.append("model_id", "scribe_v1"); f.append("language_code", "ita"); f.append("file", await download(v.consent_path), "consenso.wav");
         const j: any = await (await el("POST", "/v1/speech-to-text", f)).json();
         transcript = clean(j.text, 1000);
@@ -100,7 +100,7 @@ async function act(action: string, body: any, uid: string) {
         const x = e as Fail & { el?: number; st?: string };
         if (x.el !== 403 && x.el !== 404 && x.st !== "missing_permissions") throw e;   // trascrizione non disponibile nel piano: il consenso resta registrato, da riascoltare
       }
-      await rpc("voce_srv_set", { p_voice: v.id, p: { consent_transcript: transcript, consent_verified: verified, event: "consenso_controllato" } });
+      if (v.consent_path) await rpc("voce_srv_set", { p_voice: v.id, p: { consent_transcript: transcript, consent_verified: verified, event: "consenso_controllato" } });
       if (verified === false) throw new Fail(`Nella registrazione del consenso non riconosco la frase («${clean(transcript, 120) || "silenzio"}»). Fai rileggere la frase di consenso alla persona, con nome e cognome.`);
       // 2) la clonazione
       if (v.eleven_voice_id) await el("DELETE", `/v1/voices/${encodeURIComponent(v.eleven_voice_id)}`).catch(() => {});

@@ -5,8 +5,8 @@ Timbro sostituisce il negozio su www.micioshop.com. È un'app installabile (PWA)
 ## Come si usa
 1. **Entra** con nome utente e password (e il codice di Google Authenticator, se attivo).
 2. **Nuova voce**: scegli se è la tua voce o quella di un'altra persona presente, scrivi nome e cognome.
-3. **Consenso**: la persona legge ad alta voce la frase sullo schermo. La registrazione resta in archivio e si può riascoltare dalla scheda della voce.
-4. **Parla un po'**: prima si parla liberamente con qualche spunto (presentati, racconta una giornata tipo, un bel ricordo), poi ci sono tre letture facoltative (racconto, domande e pause, numeri e nomi). Servono almeno 2 registrazioni e 45 secondi; il risultato migliore si ha con circa 2 minuti. L'app controlla che la registrazione sia pulita (distorsione e rumore) e regola il volume da sola: non serve parlare forte.
+3. **Consenso** (solo per la voce di un'altra persona): la persona legge ad alta voce la frase sullo schermo. La registrazione resta in archivio e si può riascoltare dalla scheda della voce. Per la tua voce questo passaggio non c'è.
+4. **Parla un po'**: prima si parla liberamente con qualche spunto (presentati, racconta una giornata tipo, un bel ricordo, di quello che vuoi), poi ci sono tre letture facoltative (racconto, domande e pause, numeri e nomi). Servono almeno 2 registrazioni e 45 secondi; il risultato migliore si ha con circa 2 minuti. L'app controlla che la registrazione sia pulita (distorsione e rumore) e regola il volume da sola: non serve parlare forte.
 5. **Crea la voce**: l'app carica gli audio, controlla il consenso, clona la voce e fa sentire un primo ascolto.
 6. **Studio → Scrivi**: testo fino a 5000 caratteri, stili Naturale / Espressiva / Narratore, regolazioni (stabilità, somiglianza, enfasi, velocità) e scelta del motore.
 7. **Studio → Parla**: registri fino a 2 minuti e l'app restituisce la stessa frase, con le tue pause e la tua intonazione, nel timbro della voce scelta.
