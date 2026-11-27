@@ -88,11 +88,18 @@ function analyze(pcm, rate, minSec) {
   const noise = lv[Math.floor(lv.length * 0.1)] || 0, speech = lv[Math.floor(lv.length * 0.9)] || 0, snr = 20 * Math.log10((speech + 1e-6) / (noise + 1e-6)), clipPct = clip / Math.max(1, pcm.length) * 100;
   let verdict = "ok", msg = "Registrazione buona";
   if (dur < minSec) { verdict = "bad"; msg = `Troppo corta: servono almeno ${minSec} secondi`; }
-  else if (speech < 0.006) { verdict = "bad"; msg = "Non si sente quasi nulla: controlla il microfono e riprova"; }
-  else if (clipPct > 0.4) { verdict = "warn"; msg = "Volume troppo forte, la voce distorce: allontanati un po' dal microfono"; }
-  else if (speech < 0.03) { verdict = "warn"; msg = "Voce un po' bassa: avvicinati al microfono"; }
-  else if (snr < 12) { verdict = "warn"; msg = "C'è rumore di fondo: meglio una stanza silenziosa"; }
+  else if (speech < 0.0015) { verdict = "bad"; msg = "Non si sente nulla: controlla il microfono e riprova"; }
+  else if (clipPct > 0.4) { verdict = "warn"; msg = "La voce distorce: allontana un po' il telefono"; }
+  else if (snr < 10) { verdict = "warn"; msg = "Si sente un po' di rumore di fondo: va bene lo stesso, ma in silenzio viene meglio"; }
+  else if (speech < 0.02) msg = "Registrazione pulita (volume regolato in automatico)";
   return { dur, verdict, msg };
+}
+/* il volume non conta: si porta la voce a un livello uniforme senza toccare il timbro (guadagno massimo ×12) */
+function levelUp(pcm) {
+  let peak = 0; for (let i = 0; i < pcm.length; i++) { const a = Math.abs(pcm[i]); if (a > peak) peak = a; }
+  const g = peak > 0 ? Math.min(12, 0.89 / peak) : 1;
+  if (g > 1.05) for (let i = 0; i < pcm.length; i++) pcm[i] *= g;
+  return pcm;
 }
 /* sfera animata che reagisce al suono */
 let levelSource = null;
@@ -346,7 +353,7 @@ function stopRecUI() { clearInterval(recT); recT = null; }
 async function toggleRec(btn) {
   const kind = btn.dataset.kind, max = { consent: 30, take: 60, parla: 120 }[kind], min = { consent: 4, take: 8, parla: 1.5 }[kind];
   if (Mic.on) {
-    stopRecUI(); const { pcm, rate } = Mic.stop(), q = analyze(pcm, rate, min), rec = { blob: wavBlob(pcm, rate), q };
+    stopRecUI(); const { pcm, rate } = Mic.stop(), q = analyze(pcm, rate, min), rec = { blob: wavBlob(levelUp(pcm), rate), q };
     if (kind === "consent") W.consent = rec; else if (kind === "take") { W.takes[W.idx] = q.verdict === "bad" ? null : rec; if (q.verdict === "bad") toast(q.msg, 1); else if (W.idx < PASSI.length - 1 && !W.takes[W.idx + 1] && q.verdict === "ok") { /* resta qui per riascoltare */ } }
     else { St.src = rec; St.result = null; }
     paint(); return;
