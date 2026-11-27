@@ -94,10 +94,10 @@ function analyze(pcm, rate, minSec) {
   else if (speech < 0.02) msg = "Registrazione pulita (volume regolato in automatico)";
   return { dur, verdict, msg };
 }
-/* il volume non conta: si porta la voce a un livello uniforme senza toccare il timbro (guadagno massimo ×12) */
+/* il volume non conta: si porta la voce a un livello uniforme senza toccare il timbro (guadagno massimo ×30) */
 function levelUp(pcm) {
   let peak = 0; for (let i = 0; i < pcm.length; i++) { const a = Math.abs(pcm[i]); if (a > peak) peak = a; }
-  const g = peak > 0 ? Math.min(12, 0.89 / peak) : 1;
+  const g = peak > 0 ? Math.min(30, 0.89 / peak) : 1;
   if (g > 1.05) for (let i = 0; i < pcm.length; i++) pcm[i] *= g;
   return pcm;
 }
