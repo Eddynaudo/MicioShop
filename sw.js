@@ -1,9 +1,8 @@
-/* MicioShop · service worker: l'app si apre subito anche con rete lenta.
-   Pagina e codice: prima la rete, poi la copia salvata. Immagini: prima la copia salvata.
-   Le chiamate al database (Supabase) non passano mai di qui. */
-const V = "micioshop-v18";
-const SHELL = ["./", "index.html", "css/app.css?v=18", "js/app.js?v=18", "js/felpe.js?v=18", "js/staff-felpe.js?v=18", "js/staff.js?v=18", "fonts/fredoka-latin-600-normal.woff2", "fonts/nunito-latin-400-normal.woff2", "vendor/supabase.js", "img/logo.webp", "img/icon-192.png", "manifest.webmanifest"];
-
+/* Timbro · service worker: l'app si apre subito anche con rete lenta.
+   Pagina e codice: prima la rete, poi la copia salvata. Icone e caratteri: prima la copia salvata.
+   Le chiamate al database e al motore vocale (Supabase) non passano mai di qui: nessun audio viene salvato in cache. */
+const V = "timbro-v19";
+const SHELL = ["./", "index.html", "css/voce.css?v=19", "js/voce.js?v=19", "fonts/fredoka-latin-600-normal.woff2", "fonts/nunito-latin-400-normal.woff2", "fonts/nunito-latin-700-normal.woff2", "vendor/supabase.js", "img/icon-192.png", "manifest.webmanifest"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -11,8 +10,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin) return;
-  const isImg = /\.(png|jpe?g|webp|svg|ico|woff2)$/.test(url.pathname);
-  if (isImg) {
+  if (/\.(png|ico|woff2)$/.test(url.pathname)) {
     e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => { const copy = res.clone(); caches.open(V).then(c => c.put(req, copy)); return res; })));
     return;
   }

@@ -1,6 +1,6 @@
-# MicioShop
+# Timbro (ex MicioShop)
 
-> **Dal 25/11/2026 il sito vende «Felpe con la tua immagine»**: grafiche del negozio o foto del cliente, stampa e spedizione con Printful, pagamento anticipato con link. Venditore: Myvikon S.r.l. Guida completa: [docs/FELPE.md](docs/FELPE.md). Il negozio cibo per gatti e i Regali sono stati tolti dal sito; il negozio pet resta come modello nel ramo `modello-pet-shop` (le parti sotto lo descrivono).
+> **Dal 27/11/2026 www.micioshop.com è «Timbro», lo studio vocale privato di Eddy**: voce clonata da una registrazione guidata con consenso a voce, poi testo → voce e parlato → voce (motore ElevenLabs, chiave solo sul server). Guida: [docs/VOCE.md](docs/VOCE.md). Il negozio di felpe è nel ramo `negozio-felpe`, il negozio di cibo per gatti nel ramo `modello-pet-shop`: il resto di questa pagina descrive quel vecchio negozio e resta solo come memoria.
 
 Negozio online di cibo, lettiera e snack per **gatti** (con una piccola sezione **cane**), con **consegna in casa fatta da noi col furgone** in sei comuni del Tigullio: Recco, Santa Margherita Ligure, Rapallo, Chiavari, Lavagna e Sestri Levante. Abbonamento che si rinnova da solo, giri fissi per comune, area staff per titolare e autisti.
 
