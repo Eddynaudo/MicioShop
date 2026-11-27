@@ -53,10 +53,10 @@ async function el(method: string, path: string, body?: BodyInit, json = false): 
       const j: any = await r.json().catch(() => ({}));
       const d = j?.detail; const st = typeof d === "object" && !Array.isArray(d) ? d?.status : ""; const msg = typeof d === "string" ? d : Array.isArray(d) ? d[0]?.msg : d?.message;
       const it: Record<string, string> = { quota_exceeded: "Hai finito i caratteri del mese su ElevenLabs", invalid_api_key: "La chiave ElevenLabs non è valida", voice_limit_reached: "Hai raggiunto il numero massimo di voci del tuo piano ElevenLabs",
-        can_not_use_instant_voice_cloning: "Il tuo piano ElevenLabs non comprende la clonazione della voce: serve almeno il piano Starter", missing_permissions: "La chiave ElevenLabs non ha i permessi necessari",
+        can_not_use_instant_voice_cloning: "Il tuo piano ElevenLabs non comprende la clonazione della voce: serve almeno il piano Starter", missing_permissions: "La chiave ElevenLabs non ha i permessi necessari" + (/speech-to-text/.test(path) ? " (Speech to Text)" : /voices/.test(path) ? " (Voices: scrittura)" : /text-to-speech/.test(path) ? " (Text to Speech)" : /speech-to-speech|voice-changer/.test(path) ? " (Speech to Speech / Voice Changer)" : /user/.test(path) ? " (User: lettura)" : ""),
         voice_not_found: "La voce non esiste più su ElevenLabs: ricreala" };
-      const e = new Fail(it[st] ?? `Il motore vocale risponde ${r.status}${msg ? ": " + clean(msg, 160) : ""}`, r.status === 401 ? 502 : 400) as Fail & { el?: number };
-      e.el = r.status; throw e;
+      const e = new Fail(it[st] ?? `Il motore vocale risponde ${r.status}${msg ? ": " + clean(msg, 160) : ""}`, r.status === 401 ? 502 : 400) as Fail & { el?: number; st?: string };
+      e.el = r.status; e.st = st; throw e;
     }
     return r;
   } catch (e) {
@@ -97,8 +97,8 @@ async function act(action: string, body: any, uid: string) {
         const t = norm(transcript), last = norm(v.person_name).split(" ").filter((w: string) => w.length > 2);
         verified = /(acconsent|autorizz|do il consenso|consenso)/.test(t) && /voce/.test(t) && (last.length === 0 || last.some((w: string) => t.includes(w)));
       } catch (e) {
-        const s = (e as Fail & { el?: number }).el;
-        if (s !== 403 && s !== 404) throw e;   // trascrizione non disponibile nel piano: il consenso resta registrato, da riascoltare
+        const x = e as Fail & { el?: number; st?: string };
+        if (x.el !== 403 && x.el !== 404 && x.st !== "missing_permissions") throw e;   // trascrizione non disponibile nel piano: il consenso resta registrato, da riascoltare
       }
       await rpc("voce_srv_set", { p_voice: v.id, p: { consent_transcript: transcript, consent_verified: verified, event: "consenso_controllato" } });
       if (verified === false) throw new Fail(`Nella registrazione del consenso non riconosco la frase («${clean(transcript, 120) || "silenzio"}»). Fai rileggere la frase di consenso alla persona, con nome e cognome.`);
