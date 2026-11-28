@@ -62,6 +62,7 @@ function ask({ title, text, input, value, okText = "Conferma", danger }) {
     if (input) { const i = $("#askv"); i.focus(); i.select(); i.onkeydown = e => { if (e.key === "Enter") $("#askok").click(); }; }
   });
 }
+const put = (el, h) => { if (!el || el._h === h) return false; const first = el._h === undefined; el._h = h; if (!first) el.classList.add("still"); el.innerHTML = h; return true; };
 const avatar = (u, cls = "") => `<span class="av ${cls} ${u.is_help ? "help" : ""} ${u.online ? "on" : ""}" style="--h:${u.hue ?? 24}">${u.is_help ? "?" : esc((u.name || "?").trim().charAt(0).toUpperCase())}</span>`;
 const I = {
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>', plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
@@ -98,7 +99,8 @@ const S = { me: null, mfa: false, recovery: false, land: true, bot: [], region: 
 const now = () => Date.now() + S.off;
 const secsLeft = exp => (new Date(exp).getTime() - now()) / 1000;
 
-async function loadMe() {
+async function loadMe() { S.loading = (S.loading || 0) + 1; try { await loadMe0(); } finally { S.loading--; } }   // S.loading: mentre si carica, l'evento di accesso non fa ripartire tutto una seconda volta
+async function loadMe0() {
   S.me = null; S.mfa = false;
   const { data: { session } } = await sb.auth.getSession(); if (!session) return;
   const { data: a } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
@@ -234,8 +236,10 @@ const Dev = {
   ios: () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
   canBio: () => !!(window.PublicKeyCredential && navigator.credentials), lockKey: () => "mi_lock_" + (S.me ? S.me.id : ""), hasLock: () => !!LS.get(Dev.lockKey()),
   canPush: () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window, hasPush: () => LS.get("mi_push") === (S.me ? S.me.id : "-"),
+  mobile: () => matchMedia("(pointer:coarse)").matches, need: () => !!(S.me && S.me.access) && Dev.mobile() && !(Dev.installed() && Dev.hasPush()),   // finché l'app non è installata con le notifiche attive
   evt: null
 };
+const SS = { get: k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) { /* non disponibile */ } } };
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); Dev.evt = e; });
 async function bioOn() {   // registra questo telefono: da qui in poi l'app si apre solo con Face ID o impronta
   if (!Dev.canBio() || !(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false))) throw new Error("Questo dispositivo non ha Face ID o impronta disponibili per il browser");
@@ -257,7 +261,7 @@ const devRows = () => {
     + row("🔐", "Face ID o impronta", Dev.hasLock() ? "L'app si apre solo con il tuo volto o la tua impronta." : "Blocca l'app: per aprirla servirà il tuo volto o la tua impronta.", Dev.hasLock() ? `<button class="btn btn-sm" data-act="dbio" data-v="0">Togli</button>` : `<button class="btn btn-sm btn-pri" data-act="dbio" data-v="1">Attiva</button>`)
     + row("🔔", "Notifiche", Dev.hasPush() ? "Ricevi un avviso quando arriva un messaggio, anche ad app chiusa." : "Ricevi un avviso quando arriva un messaggio (mai il contenuto).", Dev.hasPush() ? `<button class="btn btn-sm" data-act="dpush" data-v="0">Spegni</button>` : `<button class="btn btn-sm btn-pri" data-act="dpush" data-v="1">Attiva</button>`);
 };
-function onboarding() { sheet(`<h2>Porta SunMex sul telefono</h2><p class="muted small" style="margin:6px 0 4px">Tre passi per usarla al meglio: installala, proteggila e attiva gli avvisi.</p><div id="devbox">${devRows()}</div><button class="btn btn-block" style="margin-top:14px" data-act="sheetx">Fatto</button>`); LS.set("mi_onb", "1"); }
+function onboarding() { sheet(`<h2>Porta SunMex sul telefono</h2><p class="muted small" style="margin:6px 0 4px">Tre passi per usarla al meglio: installala, proteggila e attiva gli avvisi.</p><div id="devbox">${devRows()}</div><button class="btn btn-block" style="margin-top:14px" data-act="sheetx">Fatto</button>`); SS.set("mi_onb", "1"); }
 const refreshDev = () => $$("#devbox").forEach(b => b.innerHTML = devRows());
 const vLock = () => `<div class="auth" style="justify-content:center"><div class="hero"><div class="logo big"><i></i></div><h1 class="gt" style="font-size:2rem">SunMex è bloccata</h1><p class="muted">Sblocca con Face ID o impronta.</p></div>
   <div class="box" style="text-align:center"><button class="btn btn-pri btn-block" data-act="unlock">🔐 Sblocca</button><p class="small" style="margin-top:16px"><button class="lnk small" data-act="logout">Esci ed entra con la password</button></p></div></div>`;
@@ -293,7 +297,8 @@ function chatsHtml() {
   const list = S.chats.slice(); const help = S.me.help_id && !S.me.is_help && !list.some(c => c.other === S.me.help_id);
   const row = (c, i) => { const sub = c.unread ? `💣 ${c.unread === 1 ? "1 messaggio da aprire" : c.unread + " messaggi da aprire"}` : c.burning ? "🔥 Sta bruciando…" : c.sent ? `✓ ${c.sent === 1 ? "1 tuo messaggio in attesa" : c.sent + " tuoi messaggi in attesa"}` : c.is_help ? "Scrivici per qualsiasi cosa" : "Nessun messaggio in sospeso";
     return `<button class="item ${c.unread ? "hot" : ""}" style="animation-delay:${Math.min(i, 8) * 40}ms" data-act="open" data-id="${c.other}">${avatar(c)}<span class="grow"><b>${esc(c.name)}</b><span class="sub">${sub}</span></span>${c.unread ? `<span class="badge">${c.unread}</span>` : ""}</button>`; };
-  const guida = `<button class="item" data-act="go" data-v="bot"><span class="av bot">🤖</span><span class="grow"><b>Guida SunMex</b><span class="sub">Ti spiego come funziona l'app</span></span></button>`;
+  const nudge = !Dev.need() ? "" : `<button class="item nudge" data-act="onb"><span class="av bot">📲</span><span class="grow"><b>${Dev.installed() ? "Attiva le notifiche" : "Installa SunMex sul telefono"}</b><span class="sub">${Dev.installed() ? "Altrimenti non ti accorgi dei nuovi messaggi" : "Così senti le notifiche quando ti scrivono"}</span></span></button>`;
+  const guida = nudge + `<button class="item" data-act="go" data-v="bot"><span class="av bot">🤖</span><span class="grow"><b>Guida SunMex</b><span class="sub">Ti spiego come funziona l'app</span></span></button>`;
   return guida + (help ? row({ other: S.me.help_id, name: "Assistenza", is_help: true, unread: 0, burning: 0, sent: 0 }, 0) : "") + list.map(row).join("") +
     (list.length < 2 ? `<div class="empty" style="padding-top:26px"><p>Tocca + per scrivere a qualcuno.<br>Ogni messaggio esplode un minuto dopo l'apertura.</p></div>` : "");
 }
@@ -310,7 +315,7 @@ function msgHtml(m) {
   return `<div class="b you ${m.expires_at ? "burn" : "sealed"}" role="button" tabindex="0" data-act="read" data-id="${m.id}" data-m="${m.id}" ${m.expires_at ? `data-exp="${m.expires_at}"` : ""}><div class="k"><span class="ic">${m.expires_at ? "🔥" : ic}</span><span>${m.expires_at ? "Tocca per rivederlo" : lb + extra + " · tocca per aprire"}</span></div>
       <div class="st">${hhmm(m.at)} · ${m.expires_at ? `esplode tra <b class="cd">${Math.max(0, Math.ceil(secsLeft(m.expires_at)))}</b> s` : "Esploderà un minuto dopo l'apertura"}</div>${fuse}</div>`;
 }
-const msgsHtml = () => S.msgs.length ? S.msgs.map(msgHtml).join("") : `<div class="hintbox"><div class="logo big"><i></i></div><p><b>Nessun messaggio in sospeso.</b></p><p>Quello che scrivi resta sigillato finché ${esc(S.other.name)} non lo apre. Da quel momento ha un minuto, poi esplode per sempre.</p></div>`;
+const msgsHtml = () => S.thrLoad ? `<div class="empty"><span class="spin"></span></div>` : S.msgs.length ? S.msgs.map(msgHtml).join("") : `<div class="hintbox"><div class="logo big"><i></i></div><p><b>Nessun messaggio in sospeso.</b></p><p>Quello che scrivi resta sigillato finché ${esc(S.other.name)} non lo apre. Da quel momento ha un minuto, poi esplode per sempre.</p></div>`;
 function vThread() {
   const o = S.other;
   return `<header class="top"><button class="iconbtn" data-act="go" data-v="chats" aria-label="Indietro">${I.back}</button>${avatar(o, "sm")}<div class="grow"><b>${esc(o.name)}</b><div class="tiny muted" id="ostat">${o.is_help ? "Assistenza" : o.online ? "In linea" : "Non in linea"}</div></div></header>
@@ -372,12 +377,13 @@ function render() {
   if (!S.me.access) { app.innerHTML = vPay(); return; }
   if (S.locked) { app.innerHTML = vLock(); return; }
   app.innerHTML = ({ chats: vChats, people: vPeople, thread: vThread, profile: vProfile, admin: vAdmin, bot: vBot }[S.view] || vChats)();
+  S.navH = S.me && S.me.access ? nav() : ""; for (const [id, f] of [["#list", chatsHtml], ["#plist", peopleHtml], ["#alist", adminHtml]]) { const e = $(id); if (e) e._h = f(); }   // quello che è già a schermo: gli aggiornamenti toccano la pagina solo se cambia qualcosa
   if (S.view === "bot") { const m = $("#msgs"); m.scrollTop = m.scrollHeight; }
   if (S.view === "thread") { const m = $("#msgs"); m.scrollTop = m.scrollHeight; }
 }
 async function go(v, arg) {
   if (S.rec) stopRec(false); closeVault(); S.view = v;
-  if (v === "thread") { S.other = arg; S.msgs = []; render(); await loadThread(true); return; }
+  if (v === "thread") { S.other = arg; S.msgs = []; S.thrLoad = true; render(); await loadThread(true); return; }
   render();
   if (v === "chats") loadChats(); if (v === "people") loadPeople(); if (v === "admin") loadAdmin();
   if (v === "profile" && S.me.is_admin) { const { data: f } = await sb.auth.mfa.listFactors(); const has = ((f && f.totp) || []).some(x => x.status === "verified"); if (has !== S.hasMfa) { S.hasMfa = has; if (S.view === "profile") render(); } }
@@ -386,14 +392,14 @@ async function loadChats() {
   const j = await rpc("mi_chats_list"); S.off = new Date(j.now).getTime() - Date.now(); S.chats = j.chats;
   const u = S.chats.reduce((s, c) => s + c.unread, 0); if (S.unread >= 0 && u > S.unread) { sfx.in(); if (navigator.vibrate) navigator.vibrate(40); } S.unread = u;
   document.title = (u ? `(${u}) ` : "") + "SunMex"; try { if (navigator.setAppBadge) u ? navigator.setAppBadge(u) : navigator.clearAppBadge(); } catch (e) { /* non disponibile */ }
-  if (S.view === "chats") { const el = $("#list"), h = chatsHtml(); if (el && el._h !== h) { const first = el._h === undefined; el._h = h; if (!first) el.innerHTML = h.replace(/class="item /g, 'style="animation:none" class="item '); else el.innerHTML = h; } const n = $(".nav"); if (n) n.outerHTML = nav(); }
+  if (S.view === "chats") { put($("#list"), chatsHtml()); const n = $(".nav"), nh = nav(); if (n && S.navH !== nh) { S.navH = nh; n.outerHTML = nh; } }
 }
-async function loadPeople() { S.people = await rpc("mi_directory", { p_q: S.q }); const el = $("#plist"); if (el) el.innerHTML = peopleHtml(); }
+async function loadPeople() { S.people = await rpc("mi_directory", { p_q: S.q }); put($("#plist"), peopleHtml()); }
 async function loadAdmin(light) { S.admin = await rpc("mi_admin_users"); const el = $("#alist"); if (!el) return;
-  if (light && $("#afun")) { $("#afun").innerHTML = funnelHtml(); const tmp = document.createElement("div"); tmp.innerHTML = adminHtml(); const ns = $("#astats", tmp), os = $("#astats"); if (ns && os) os.innerHTML = ns.innerHTML; return; }   // aggiornamento leggero: non tocca i campi che stai compilando
-  el.innerHTML = adminHtml(); }
+  if (light && $("#afun")) { put($("#afun"), funnelHtml()); const tmp = document.createElement("div"); tmp.innerHTML = adminHtml(); const ns = $("#astats", tmp), os = $("#astats"); if (ns && os) { if (os._h === undefined) os._h = os.innerHTML; put(os, ns.innerHTML); } return; }   // aggiornamento leggero: non tocca i campi che stai compilando
+  put(el, adminHtml()); }
 async function loadThread(first) {
-  const oid = S.other.id, j = await rpc("mi_thread", { p_other: oid }); if (S.view !== "thread" || S.other.id !== oid) return;
+  const oid = S.other.id; let j; try { j = await rpc("mi_thread", { p_other: oid }); } finally { if (first) S.thrLoad = false; } if (S.view !== "thread" || S.other.id !== oid) return;
   S.off = new Date(j.now).getTime() - Date.now(); const prev = S.msgs, el = $("#msgs"); S.other = j.other; S.msgs = j.messages;
   const st = $("#ostat"); if (st) st.textContent = j.other.is_help ? "Assistenza" : j.other.online ? "In linea" : "Non in linea";
   const ids = new Set(S.msgs.map(m => m.id)), gone = prev.filter(m => !ids.has(m.id)), old = new Set(prev.map(m => m.id)), fresh = S.msgs.filter(m => !old.has(m.id));
@@ -541,7 +547,7 @@ const ACT = {
   privacy: () => sheet(EN ? EN.PRIVACY : PRIVACY), cookie: () => sheet(EN ? EN.COOKIE : COOKIE), terms: () => sheet(EN ? EN.TERMS : TERMS),
   lang: () => { LS.set("mi_lang", EN ? "it" : "en"); location.reload(); }, sheetx: () => closeSheet(),
   home: () => { S.land = true; S.sent = ""; render(); },
-  unlock: () => unlock(false),
+  unlock: () => unlock(false), onb: () => onboarding(),
   dinstall: async () => { if (!Dev.evt) return; Dev.evt.prompt(); await Dev.evt.userChoice.catch(() => {}); Dev.evt = null; refreshDev(); },
   dbio: async el => { if (el.dataset.v === "1") { await bioOn(); toast("Blocco attivo: servirà il tuo volto o la tua impronta"); } else { await bioAsk(); LS.set(Dev.lockKey(), null); toast("Blocco tolto"); } refreshDev(); },
   dpush: async el => { if (el.dataset.v === "1") { await pushOn(); toast("Notifiche attive"); } else { await pushOff(); toast("Notifiche spente"); } refreshDev(); },
@@ -605,7 +611,7 @@ document.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey
 let qT; document.addEventListener("input", e => {
   const t = e.target; if (t.id === "tx") fitTx();
   if (t.id === "pq") { S.q = t.value; clearTimeout(qT); qT = setTimeout(() => loadPeople().catch(fail), 220); }
-  if (t.id === "aq") { S.aq = t.value; $("#alist").innerHTML = adminHtml(); }
+  if (t.id === "aq") { S.aq = t.value; put($("#alist"), adminHtml()); }
   if (t.id === "ph" || t.id === "pn") { const a = $("#pav"); if (a) a.innerHTML = avatar({ name: $("#pn").value, hue: +$("#ph").value, is_help: S.me.is_help }, "lg"); }
 });
 document.addEventListener("change", e => { const t = e.target; if (t.id === "fmedia" || t.id === "fcam") picked(t, false); if (t.id === "ffile") picked(t, true); });
@@ -613,7 +619,7 @@ document.addEventListener("change", e => { const t = e.target; if (t.id === "fme
 /* ===== avvio ===== */
 sb.auth.onAuthStateChange((ev) => {
   if (ev === "PASSWORD_RECOVERY") { S.recovery = true; setTimeout(render, 0); }
-  if (ev === "SIGNED_IN" && !S.me && !S.booting) setTimeout(async () => { try { await loadMe(); render(); if (S.me && !S.me.blocked && S.me.access && !S.recovery) loadChats().catch(() => {}); } catch (e) { /* si riprova all'accesso */ } }, 0);
+  if (ev === "SIGNED_IN" && !S.me && !S.booting && !S.loading) setTimeout(async () => { if (S.me || S.loading) return; try { await loadMe(); render(); if (S.me && !S.me.blocked && S.me.access && !S.recovery) loadChats().catch(() => {}); } catch (e) { /* si riprova all'accesso */ } }, 0);
   if (ev === "SIGNED_OUT" && S.me) { S.me = null; setTimeout(render, 0); }
 });
 (async function start() {
@@ -628,4 +634,4 @@ sb.auth.onAuthStateChange((ev) => {
   else if (S.me && !S.me.blocked && S.me.access && !S.recovery) loadChats().catch(() => {});
   maybeOnboard();
 })();
-function maybeOnboard() { if (S.me && S.me.access && !S.me.is_admin && !S.locked && !LS.get("mi_onb")) setTimeout(() => { if (S.me && S.me.access && $("#modal").hidden && !V.open) onboarding(); }, 1800); }
+function maybeOnboard() { if (Dev.need() && !S.me.is_admin && !S.locked && !SS.get("mi_onb")) setTimeout(() => { if (Dev.need() && $("#modal").hidden && !V.open && !SS.get("mi_onb")) onboarding(); }, 1800); }   // a ogni apertura, finché l'app non è installata con le notifiche attive
