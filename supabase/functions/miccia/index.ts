@@ -2,7 +2,7 @@
 // Azioni: pulisci (toglie dall'archivio i file dei messaggi esplosi), elimina_me (cancella il proprio account),
 // elimina_utente (solo Tecnico: cancella un iscritto), crea_utente (solo Tecnico: account gratuito), invita (solo Tecnico: mail di invito),
 // verifica (controlla su Stripe il pagamento una tantum, attiva l'accesso e manda la fattura con Fatture in Cloud),
-// fattura (solo Tecnico: rifà una fattura non riuscita), stato (solo Tecnico: controlla i collegamenti), vapid e spingi (notifiche sul telefono). Chi può fare cosa lo decide il database.
+// fattura (solo Tecnico: rifà una fattura non riuscita), stato (solo Tecnico: controlla i collegamenti), vapid, spingi e prova (notifiche sul telefono). Chi può fare cosa lo decide il database.
 // La chiave di Stripe (STRIPE_SECRET_KEY, meglio se limitata alla sola lettura delle Checkout Sessions) sta solo nei Secrets di Supabase.
 const URL_DB = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -41,13 +41,14 @@ async function elimina(id: string, jwt: string) {
   const r = await fetch(`${URL_DB}/auth/v1/admin/users/${id}`, { method: "DELETE", headers: SRV });
   if (!r.ok && r.status !== 404) throw new Fail("Non riesco a eliminare l'account: riprova", 502);
   await pulisci().catch(() => 0);
+  await fetch(`${URL_DB}/storage/v1/object/sunmex-foto`, { method: "DELETE", headers: SRV, body: JSON.stringify({ prefixes: [`a/${id}.jpg`] }) }).catch(() => {});   // via anche la foto del profilo
   return { ok: true };
 }
 
 // ===== pagamento una tantum =====
 const STRIPE = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
 const STRIPE_URL = Deno.env.get("STRIPE_API_URL") ?? "https://api.stripe.com";
-const PRICE: Record<string, number> = { eur: 1464, usd: 1800 };   // 12 € + IVA 22% in Europa, 18 $ senza IVA fuori
+const PRICE: Record<string, number> = { eur: 1300, usd: 1800 };   // 13 € IVA inclusa in Europa, 18 $ senza IVA fuori
 async function stripe(path: string) {
   if (!STRIPE) throw new Fail("I pagamenti non sono ancora collegati: scrivi all'assistenza", 503);
   const r = await fetch(STRIPE_URL + path, { headers: { Authorization: `Bearer ${STRIPE}` } });
@@ -113,7 +114,6 @@ async function fattura(uid: string) {
       : usd ? vats.find((v) => on(v) && Number(v.value) === 0 && /^N2\.1/.test(v.ei_type ?? "")) ?? vats.find((v) => on(v) && Number(v.value) === 0 && /^N2/.test(v.ei_type ?? ""))
       : vats.find((v) => on(v) && Number(v.value) === 22);
     if (!vat) throw new Fail(usd ? "Su Fatture in Cloud manca un'aliquota 0% «non soggetta» (natura N2.1) per le vendite fuori dall'Europa" : "Su Fatture in Cloud non trovo l'aliquota 22%");
-    const net = Math.round(gross / (1 + Number(vat.value ?? 0) / 100) * 100) / 100;
     const accs: any[] = (await fic("GET", "/info/payment_accounts")).data ?? [], accId = Deno.env.get("FIC_PAYMENT_ACCOUNT_ID");
     const acc = accId ? { id: Number(accId) } : accs.find((a) => /stripe/i.test(a.name ?? "")) ?? accs[0];
     const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" }).format(new Date());
@@ -124,7 +124,8 @@ async function fattura(uid: string) {
         ...(b.country_iso ? { country_iso: b.country_iso } : {}), email: u.email, tax_code: b.tax_code ?? "", vat_number: b.vat_number ?? "", e_invoice: einv, ...(einv ? { ei_code: italy ? "0000000" : "XXXXXXX" } : {}) },
       date: today, currency: { id: usd ? "USD" : "EUR" }, language: italy ? { code: "it", name: "Italiano" } : { code: "en", name: "English" },
       subject: `SunMex ${u.paid_ref ?? ""}`.trim(), visible_subject: "SunMex", e_invoice: einv, ...(einv ? { ei_data: { payment_method: "MP08" } } : {}),
-      items_list: [{ name: italy ? "SunMex · accesso per sempre (pagamento una tantum)" : "SunMex · lifetime access (one-time payment)", qty: 1, net_price: net, vat: { id: vat.id } }],
+      use_gross_prices: true,   // il prezzo è IVA inclusa: l'imponibile lo calcola Fatture in Cloud, così il totale torna sempre con quanto pagato
+      items_list: [{ name: italy ? "SunMex · accesso per sempre (pagamento una tantum)" : "SunMex · lifetime access (one-time payment)", qty: 1, gross_price: gross, vat: { id: vat.id } }],
       payments_list: [acc ? { amount: gross, due_date: today, paid_date: today, status: "paid", payment_account: { id: acc.id } } : { amount: gross, due_date: today, status: "not_paid" }],
     } });
     const einv = italy ? !!(b.tax_code || b.vat_number) : true;   // fattura elettronica solo se ci sono i dati per farla
@@ -173,19 +174,34 @@ async function vapid() {
 async function spingi() {
   const eps: string[] = await rpc("mi_srv_push_take", {});
   if (!eps.length) return 0;
+  return (await manda(eps)).filter((x) => x.ok).length;
+}
+// manda l'avviso (senza contenuto) a ogni dispositivo e annota la risposta del servizio di notifiche (Apple, Google, Mozilla, Microsoft)
+async function manda(eps: string[]) {
+  const out: { host: string; status: number; ok: boolean }[] = [];
   const v = await vapid(), key = await crypto.subtle.importKey("jwk", v.priv, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
-  const enc = (o: unknown) => b64u(new TextEncoder().encode(JSON.stringify(o))), gone: string[] = []; let n = 0;
+  const enc = (o: unknown) => b64u(new TextEncoder().encode(JSON.stringify(o))), gone: string[] = [];
   for (const ep of eps) {
     try {
       const u = new URL(ep); if (!PUSH_OK.test(u.host) || (u.protocol !== "https:" && !Deno.env.get("PUSH_TEST_HOST"))) { gone.push(ep); continue; }
       const head = `${enc({ typ: "JWT", alg: "ES256" })}.${enc({ aud: u.origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: "mailto:info@sunmex.site" })}`;
       const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(head)));
-      const r = await fetch(ep, { method: "POST", headers: { TTL: "86400", Urgency: "high", Authorization: `vapid t=${head}.${b64u(sig)}, k=${v.pub}` } });
-      if (r.status === 404 || r.status === 410) gone.push(ep); else if (r.ok) n++;
-    } catch { /* si riprova al prossimo messaggio */ }
+      const r = await fetch(ep, { method: "POST", body: new Uint8Array(0), headers: { TTL: "86400", Urgency: "high", "Content-Length": "0", Authorization: `vapid t=${head}.${b64u(sig)}, k=${v.pub}` } });
+      await r.body?.cancel();
+      if (r.status === 404 || r.status === 410) gone.push(ep);
+      out.push({ host: u.host, status: r.status, ok: r.ok });
+      await rpc("mi_srv_push_status", { p_endpoint: ep, p_status: r.status }).catch(() => {});
+    } catch { out.push({ host: "?", status: 0, ok: false }); }
   }
   if (gone.length) await rpc("mi_srv_push_gone", { p_endpoints: gone });
-  return n;
+  return out;
+}
+// avviso di prova sui miei dispositivi: parte dopo qualche secondo, così si fa in tempo a uscire dall'app per vederlo
+async function prova(jwt: string, secs: number) {
+  const eps: string[] = await rpc("mi_push_mine", {}, jwt);
+  if (!eps.length) throw new Fail("Su questo account non ci sono dispositivi con le notifiche attive", 404);
+  await new Promise((r) => setTimeout(r, Math.min(15, Math.max(0, secs)) * 1000));
+  return { ok: true, invii: await manda(eps) };
 }
 // ===== account gratuito creato dal Tecnico =====
 // invito: mail con il link per scegliere la password ed entrare nell'app (chi ha già attivato l'account riceve invece la mail per la nuova password)
@@ -248,6 +264,7 @@ Deno.serve(async (req) => {
       if ((await rpc("mi_is_admin", {}, jwt)) !== true) throw new Fail("Permesso negato", 403);
       return new Response(JSON.stringify(await stato()), { headers: h });
     }
+    if (action === "prova") return new Response(JSON.stringify(await prova(jwt, Number(body.secs ?? 8))), { headers: h });
     if (action === "invita") return new Response(JSON.stringify(await invita(String(body.id ?? ""), jwt)), { headers: h });
     if (action === "crea_utente") return new Response(JSON.stringify(await creaUtente(body, uid, jwt)), { headers: h });
     if (action === "elimina_me") return new Response(JSON.stringify(await elimina(uid, jwt)), { headers: h });

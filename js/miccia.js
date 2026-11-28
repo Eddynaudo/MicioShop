@@ -11,7 +11,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { pe
 /* ===== lingua: italiano o inglese (scelta salvata sul dispositivo; la prima volta decide la lingua del browser) ===== */
 const LANG = (() => { let l = null; try { l = localStorage.getItem("mi_lang"); } catch (e) { /* memoria non disponibile */ } return l === "en" || l === "it" ? l : /^it\b/i.test(navigator.language || "it") ? "it" : "en"; })();
 const EN = LANG === "en" && window.EN ? window.EN : null, LOC = EN ? "en-GB" : "it-IT";
-document.documentElement.lang = EN ? "en" : "it"; if (EN) document.title = "SunMex · messages that explode";
+document.documentElement.lang = EN ? "en" : "it"; if (EN) document.title = "SunMex · protected documents for businesses and clients";
 /* in inglese ogni testo che compare a schermo passa da qui: voce identica nel dizionario, poi le regole con parti variabili, poi i pezzi separati da « · » */
 function tr(s) {
   if (!EN) return s; const k = s.replace(/\s+/g, " ").trim(); if (!k || !/[A-Za-zÀ-ÿ]/.test(k)) return s;
@@ -63,7 +63,8 @@ function ask({ title, text, input, value, okText = "Conferma", danger }) {
   });
 }
 const put = (el, h) => { if (!el || el._h === h) return false; const first = el._h === undefined; el._h = h; if (!first) el.classList.add("still"); el.innerHTML = h; return true; };
-const avatar = (u, cls = "") => `<span class="av ${cls} ${u.is_help ? "help" : ""} ${u.online ? "on" : ""}" style="--h:${u.hue ?? 24}">${u.is_help ? "?" : esc((u.name || "?").trim().charAt(0).toUpperCase())}</span>`;
+const avUrl = (id, v) => `${SUPABASE_URL}/storage/v1/object/public/sunmex-foto/a/${id}.jpg?v=${encodeURIComponent(v)}`;
+const avatar = (u, cls = "") => `<span class="av ${cls} ${u.is_help ? "help" : ""} ${u.online ? "on" : ""} ${u.avatar && !u.is_help ? "pic" : ""}" style="--h:${u.hue ?? 24}">${u.avatar && !u.is_help ? `<img src="${avUrl(u.other || u.id, u.avatar)}" alt="" loading="lazy" decoding="async">` : u.is_help ? "?" : esc((u.name || "?").trim().charAt(0).toUpperCase())}</span>`;
 const I = {
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>', plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   chat: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>', ppl: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3-5.5 6.5-5.5s5.900 1.900 6.500 5.500M16 5a3.500 3.500 0 010 7M18 14.800c2 .700 3.200 2.400 3.600 5.200"/></svg>',
@@ -73,7 +74,7 @@ const I = {
 };
 I.eye = '<svg viewBox="0 0 24 24"><path d="M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const pwIn = (id, ac, extra = "") => `<div class="pw"><input class="in" id="${id}" type="password" autocomplete="${ac}" ${extra}><button type="button" class="eye" data-act="eye" aria-label="Mostra la password">${I.eye}</button></div>`;   // campo password con l'occhio per vederla
-const KIND = { text: ["✉️", "Messaggio"], photo: ["📷", "Foto"], audio: ["🎙️", "Vocale"], video: ["🎬", "Video"], file: ["📎", "File"] };
+const KIND = { text: ["✉️", "Messaggio"], photo: ["📷", "Foto"], audio: ["🎙️", "Vocale"], video: ["🎬", "Video"], file: ["📎", "Documento"] };
 
 /* ===== suoni ed esplosioni ===== */
 let actx = null; const AC = window.AudioContext || window.webkitAudioContext;
@@ -97,7 +98,7 @@ function boom(x, y, big) {
 new MutationObserver(() => { const t = (-performance.now() / 1000).toFixed(2) + "s"; for (const l of document.querySelectorAll(".logo:not([data-lt])")) { l.dataset.lt = "1"; l.style.setProperty("--lt", t); } }).observe(document.body, { childList: true, subtree: true });
 
 /* ===== stato ===== */
-const S = { me: null, mfa: false, recovery: false, land: true, bot: [], region: /^Europe\//.test(Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Rome") ? "eu" : "world", view: "chats", auth: "login", sent: "", other: null, chats: [], msgs: [], off: 0, people: [], q: "", admin: null, aq: "", unread: -1, busy: false, rec: null };
+const S = { skind: "attivita", invite: null, inviteBiz: null, me: null, mfa: false, recovery: false, land: true, bot: [], region: /^Europe\//.test(Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Rome") ? "eu" : "world", view: "chats", auth: "login", sent: "", other: null, chats: [], msgs: [], off: 0, people: [], q: "", admin: null, aq: "", unread: -1, busy: false, rec: null };
 const now = () => Date.now() + S.off;
 const secsLeft = exp => (new Date(exp).getTime() - now()) / 1000;
 
@@ -136,22 +137,27 @@ function subscribe() { try { if (chan) sb.removeChannel(chan); chan = sb.channel
 
 /* ===== domande frequenti: le stesse nella home e nella guida dentro l'app ===== */
 const FAQ_IT = [
-  ["Che cos'è SunMex?", "È un'app di messaggi privati. Ogni messaggio resta sigillato finché chi lo riceve non lo apre; da quel momento ha un minuto di vita, poi esplode e viene cancellato per sempre.", "cos cosa miccia app serve"],
-  ["Come funziona il minuto?", "Quando il destinatario tocca un messaggio sigillato parte la miccia: 60 secondi. Può chiuderlo e riaprirlo, ma il tempo non si ferma e non si allunga. Allo scadere il messaggio viene cancellato dai nostri server, allegati compresi, e non è recuperabile da nessuno.", "minuto secondi esplode esplosione scade dura cancella timer miccia"],
-  ["Si possono fare screenshot o foto?", "Lo schermo è protetto: il messaggio si vede solo tenendo premuto il dito, appare a strisce che si alternano velocissime (uno screenshot ne cattura circa metà), porta in filigrana nome ed email di chi sta guardando e si oscura appena esci dall'app. Sul computer, il tasto di cattura lo fa esplodere subito. Nessuna app web può però impedire del tutto una foto scattata con un altro telefono: per questo c'è la filigrana.", "screenshot foto cattura schermo fotografare protezione sicuro stamp registra"],
-  ["Cosa posso mandare?", "Testi, foto, video, messaggi vocali e file fino a 25 MB. Tutto esplode un minuto dopo l'apertura. Attenzione ai file: se chi lo riceve lo scarica, quella copia resta sul suo dispositivo.", "mandare inviare foto video vocale audio file allegato allegati"],
-  ["Chi può leggere i miei messaggi?", "Solo il destinatario, e solo per un minuto. Dopo l'invio nemmeno tu puoi rivederlo. L'assistenza vede quanti messaggi ci sono, non cosa dicono.", "leggere privacy chi vede assistenza spiare privato sicurezza"],
-  ["Posso ritirare un messaggio?", "Sì, finché non è stato aperto: tocca «Ritira» sotto il messaggio e sparisce senza che nessuno lo legga.", "ritirare ritiro annullare cancellare sbagliato eliminare messaggio"],
-  ["E se non viene mai aperto?", "Un messaggio non aperto viene cancellato da solo dopo 7 giorni.", "mai aperto non apre giorni scade sette"],
-  ["Quanto costa?", "In Europa 12 € + IVA (14,64 € in tutto); nel resto del mondo 18 $. Si paga una volta sola: niente abbonamento, niente rinnovi. Il pagamento avviene con carta sulla pagina sicura di Stripe, l'accesso si attiva subito e la fattura ti arriva per email.", "costa prezzo pagare pagamento euro dollari abbonamento gratis stripe carta iva fattura"],
-  ["Come trovo le persone?", "In «Persone» vedi i nomi di chi usa SunMex e puoi cercarli. Non serve il numero di telefono: conta il nome scelto all'iscrizione. La tua email non la vede nessuno.", "trovare persone contatti cercare numero telefono nome amici rubrica"],
-  ["Come la installo sul telefono?", "Su iPhone apri il sito con Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Su Android apri il menu di Chrome e scegli «Installa app» o «Aggiungi a schermata Home». Si aprirà come una normale app.", "installare installo scaricare telefono home iphone android icona store"],
-  ["Ricevo le notifiche?", "Sì: installa SunMex sul telefono e in Profilo attiva «Notifiche». Ricevi un avviso quando arriva un messaggio, anche ad app chiusa; l'avviso non contiene mai il testo. Su iPhone le notifiche funzionano solo dopo aver aggiunto l'app alla schermata Home.", "notifiche notifica avviso suono avvisa push"],
-  ["Posso proteggerla con Face ID o impronta?", "Sì: in Profilo attiva «Face ID o impronta». Da quel momento, su quel telefono, l'app si apre solo con il tuo volto o la tua impronta, anche quando ci rientri dopo qualche secondo.", "face id impronta blocco bloccare volto biometria sblocco proteggere"],
-  ["Ho dimenticato la password", "Nella schermata di accesso tocca «Password dimenticata?»: ricevi per email un link per sceglierne una nuova.", "password dimenticata dimenticato accesso entrare recuperare reset"],
-  ["Come cambio nome o colore?", "Vai in Profilo: lì cambi il nome che vedono gli altri e il colore del tuo cerchio.", "nome colore profilo cambiare cambio avatar"],
-  ["Come elimino il mio account?", "In Profilo tocca «Elimina il mio account»: spariscono per sempre profilo, conversazioni e messaggi. Il pagamento una tantum non è rimborsabile dopo l'attivazione.", "eliminare elimino account cancellare dati rimborso recesso"],
-  ["Come contatto l'assistenza?", "In cima alle chat trovi sempre «Assistenza»: scrivici da lì. Anche quei messaggi esplodono dopo un minuto.", "assistenza aiuto help contatto contattare problema supporto umano"]
+  ["Che cos'è SunMex?", "È il canale riservato tra un'attività e i suoi clienti. Documenti, IBAN, buste paga, foto e messaggi arrivano protetti: chi li riceve li apre, li salva se gli servono, e un minuto dopo l'apertura si cancellano dai nostri server. Niente resta in giro in chat o caselle email.", "cos cosa serve sunmex app canale"],
+  ["A chi serve?", "A chi riceve dati e documenti dai clienti: consulenti del credito e mutui, agenzie immobiliari, commercialisti, studi legali, assicurazioni, uffici del personale, negozi che mandano codici al proprio staff.", "chi serve attività professionisti mutui agenzia commercialista avvocato negozio"],
+  ["Come funziona per un'attività?", "Iscrivi l'attività, attivi l'accesso con un pagamento unico e ricevi il tuo link di invito. Lo mandi ai clienti (anche via WhatsApp o email): chi lo apre si iscrive gratis ed è subito collegato a te.", "attività iscrivere invito link codice clienti invitare"],
+  ["Come funziona per un cliente?", "Apri il link che ti ha mandato l'attività, scegli nome e password: è gratis. Puoi scrivere solo alle attività che ti hanno invitato e all'assistenza. Se hai un codice attività, lo inserisci in «Attività».", "cliente gratis invito link codice iscriversi"],
+  ["Come funziona il minuto?", "Il messaggio resta chiuso finché il destinatario non lo apre. Da quel momento ha 60 secondi: si può chiudere e riaprire, ma il tempo non si ferma. Poi viene cancellato dai nostri server, allegati compresi. Se non viene mai aperto si cancella dopo 7 giorni.", "minuto secondi cancella scade dura timer tempo"],
+  ["Cosa resta dopo la cancellazione?", "Solo la ricevuta: chi ha mandato che tipo di messaggio (testo, foto, documento…), quando, e quando è stato aperto. Mai il contenuto. Serve all'attività per sapere che il documento è arrivato; le ricevute si cancellano dopo 12 mesi.", "ricevuta resta traccia prova consegna archivio storico"],
+  ["Esiste un archivio o un backup?", "No. SunMex non tiene copie dei contenuti: testi, foto, vocali, video e documenti vengono cancellati e non si recuperano, nemmeno chiedendo all'assistenza. Se un documento ti serve, scaricalo mentre è aperto: la copia sul tuo dispositivo è tua.", "archivio backup copia salvati recuperare conservati"],
+  ["Si possono fare screenshot o foto?", "Lo schermo è protetto: il contenuto si vede solo tenendo premuto il dito, a strisce che si alternano velocissime, con nome ed email di chi guarda in filigrana, e si oscura appena esci dall'app. Sul computer, il tasto di cattura lo cancella subito. Nessuna app web può però impedire del tutto una foto fatta con un altro telefono: per questo c'è la filigrana.", "screenshot foto cattura schermo fotografare protezione"],
+  ["Cosa posso mandare?", "Testi, foto, video, messaggi vocali e documenti fino a 25 MB.", "mandare inviare foto video vocale audio file documento pdf allegato"],
+  ["Chi può leggere i messaggi?", "Solo il destinatario. Dopo l'invio nemmeno chi l'ha mandato può rivederlo, e l'assistenza vede solo quanti messaggi ci sono, non cosa dicono.", "leggere privacy chi vede assistenza privato sicurezza"],
+  ["Posso ritirare un messaggio?", "Sì, finché non è stato aperto: tocca «Ritira» sotto il messaggio e sparisce senza che nessuno lo legga.", "ritirare ritiro annullare sbagliato messaggio"],
+  ["Cosa vuol dire «attività verificata»?", "Che abbiamo controllato i dati dell'attività (ragione sociale e partita IVA). La spunta ✓ compare accanto al nome. Se l'attività cambia la partita IVA, la spunta va ricontrollata.", "verificata spunta verifica partita iva fiducia"],
+  ["Posso bloccare o segnalare qualcuno?", "Sì: apri la conversazione e tocca ⋯ in alto. «Blocca» impedisce a quella persona di scriverti; «Segnala» avvisa l'assistenza. Puoi anche scollegarti da un'attività o togliere un cliente. Le persone bloccate le sblocchi dal Profilo.", "bloccare blocco segnalare abuso scollegare togliere cliente"],
+  ["Quanto costa?", "Per i clienti è gratis. L'attività paga una volta sola: in Europa 14,64 € IVA inclusa, nel resto del mondo 18 $. Niente abbonamento; pagamento con carta su Stripe e fattura per email.", "costa prezzo pagare pagamento euro dollari abbonamento gratis stripe carta iva fattura"],
+  ["Come la installo sul telefono?", "Su iPhone apri il sito con Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Su Android apri il menu di Chrome e scegli «Installa app». Si aprirà come una normale app.", "installare scaricare telefono home iphone android icona"],
+  ["Ricevo le notifiche?", "Sì: installa SunMex sul telefono e in Profilo attiva «Notifiche». L'avviso non contiene mai il contenuto. Su iPhone funzionano solo dopo aver aggiunto l'app alla schermata Home; con «Prova» verifichi che arrivino.", "notifiche notifica avviso suono push"],
+  ["Posso proteggerla con Face ID o impronta?", "Sì: in Profilo attiva «Face ID o impronta». Da quel momento, su quel telefono, l'app si apre solo con il tuo volto o la tua impronta.", "face id impronta blocco volto biometria sblocco"],
+  ["Posso mettere una foto o il logo?", "Sì: in Profilo tocca il cerchio e scegli un'immagine. Per le attività è il logo che vedono i clienti.", "foto immagine logo profilo avatar"],
+  ["Ho dimenticato la password", "Nella schermata di accesso tocca «Password dimenticata?»: ricevi per email un link per sceglierne una nuova.", "password dimenticata accesso recuperare reset"],
+  ["Come elimino il mio account?", "In Profilo tocca «Elimina il mio account»: spariscono per sempre profilo, conversazioni, collegamenti e ricevute. Il pagamento una tantum non è rimborsabile dopo l'attivazione.", "eliminare account cancellare dati rimborso"],
+  ["Come contatto l'assistenza?", "In cima alle chat trovi sempre «Assistenza»: scrivici da lì.", "assistenza aiuto help contatto problema supporto"]
 ];
 const FAQ = EN ? EN.FAQ : FAQ_IT;
 const langBtn = cls => `<button type="button" class="${cls}" data-act="lang" data-ni>${EN ? "Italiano" : "English"}</button>`;
@@ -162,21 +168,28 @@ const PAESI = [["IT", "Italia"], ["AT", "Austria"], ["BE", "Belgio"], ["BG", "Bu
 /* ===== home di presentazione ===== */
 function vLanding() {
   return `<div class="land"><header class="lhead"><div class="logo sm"><i></i></div><div class="brand grow gt" style="font-size:1.35rem">SunMex</div>${langBtn("lnk small")}<button class="btn btn-sm" data-act="amode" data-v="login">Accedi</button></header>
-    <section class="lhero"><div class="logo huge"><i></i></div><span class="pill">12 € + IVA una volta sola · per sempre</span><h1>Messaggi che <span class="gt">esplodono</span><br>dopo un minuto</h1>
-      <p>Scrivi, manda foto, vocali e video. Chi li riceve ha 60 secondi dall'apertura: poi spariscono per sempre, anche dai nostri server.</p>
-      <div class="cta"><button class="btn btn-pri" data-act="amode" data-v="signup">Crea il tuo account</button><button class="btn" data-act="amode" data-v="login">Ho già un account</button></div></section>
+    <section class="lhero"><div class="logo huge"><i></i></div><span class="pill">Per professionisti e attività</span><h1>Documenti dei clienti,<br><span class="gt">senza lasciare tracce</span></h1>
+      <p>Il canale riservato tra te e i tuoi clienti. IBAN, documenti d'identità, buste paga, foto e codici arrivano protetti: li apri, li salvi se ti servono, e dopo un minuto si cancellano da soli. Niente più dati sensibili dimenticati in chat ed email.</p>
+      <div class="cta"><button class="btn btn-pri" data-act="amode" data-v="signup" data-k="attivita">Iscrivi la tua attività</button><button class="btn" data-act="amode" data-v="signup" data-k="cliente">Sono un cliente</button></div></section>
     <section class="lsec"><div class="lgrid">
-      <div class="lcard"><b class="e">💣</b><h3>Un minuto, poi il nulla</h3><p>La miccia parte quando il messaggio viene aperto. Allo scadere esplode e nessuno può più recuperarlo.</p></div>
-      <div class="lcard"><b class="e">🛡️</b><h3>Schermo protetto</h3><p>Si legge solo tenendo premuto, a strisce alternate e con il nome di chi guarda in filigrana. Uscendo dall'app si oscura.</p></div>
-      <div class="lcard"><b class="e">☀️</b><h3>Niente numero di telefono</h3><p>Ci si trova per nome. La tua email resta nascosta agli altri e i messaggi non li legge nemmeno l'assistenza.</p></div></div></section>
+      <div class="lcard"><b class="e">🏠</b><h3>Mutui e immobili</h3><p>Il cliente ti manda buste paga, CUD, documento e codice fiscale per la pratica. Tu li scarichi, dal server spariscono.</p></div>
+      <div class="lcard"><b class="e">📑</b><h3>Studi e uffici</h3><p>Commercialisti, avvocati, assicurazioni, personale: dati e documenti dei clienti senza archivi paralleli in WhatsApp.</p></div>
+      <div class="lcard"><b class="e">🔑</b><h3>Negozi e staff</h3><p>Codici dell'allarme, password del Wi-Fi o del gestionale ai dipendenti, senza restare nelle chat di gruppo.</p></div></div></section>
+    <section class="lsec"><div class="privbox"><h2>🔒 Meno dati in giro, <span class="gt">meno rischi</span></h2>
+      <ul><li><b>Nessun archivio.</b> Testi, foto, vocali, video e documenti si cancellano dai nostri server un minuto dopo l'apertura; quelli mai aperti dopo 7 giorni. Niente backup da cui recuperarli.</li>
+        <li><b>Resta solo la ricevuta.</b> Chi ha mandato cosa e quando è stato aperto, mai il contenuto: sai che il documento è arrivato.</li>
+        <li><b>Solo tra te e i tuoi clienti.</b> Nessun elenco pubblico: il cliente entra con il tuo invito e scrive solo a chi lo ha invitato.</li>
+        <li><b>Attività verificate.</b> Controlliamo ragione sociale e partita IVA: i clienti vedono la spunta ✓ accanto al tuo nome.</li>
+        <li><b>Nessuno legge.</b> Il contenuto lo vede solo chi lo riceve: non chi l'ha mandato dopo l'invio, non l'assistenza.</li></ul>
+      <p class="tiny muted">Aiuta a ridurre i dati personali conservati, come chiede il GDPR. Un documento che scarichi resta sul tuo dispositivo e ne rispondi tu; nessuna app può impedire una foto fatta con un altro telefono, per questo il nome di chi guarda compare in filigrana.</p></div></section>
     <section class="lsec"><h2>Come funziona</h2><ol class="steps">
-      <li><b>Crea l'account</b><span>Nome, email e password. Poi attivi l'accesso con un pagamento unico.</span></li>
-      <li><b>Scegli a chi scrivere</b><span>Cerca la persona per nome e manda testo, foto, video, vocale o file.</span></li>
-      <li><b>Il messaggio resta sigillato</b><span>Nemmeno tu puoi rivederlo. Finché non viene aperto puoi ritirarlo.</span></li>
-      <li><b>All'apertura parte la miccia</b><span>60 secondi per leggerlo tenendo premuto. Poi esplode, per sempre.</span></li></ol></section>
-    <section class="lsec"><div class="price"><h2>Un solo pagamento</h2><div class="big gt" style="margin:12px 0 4px">12 €</div><div class="muted">+ IVA in Europa · 18 $ nel resto del mondo<br>una tantum, nessun abbonamento</div>
-      <ul><li>Messaggi, foto, vocali e video senza limiti</li><li>Schermo protetto dalle catture</li><li>Assistenza dentro l'app</li><li>Pagamento sicuro con Stripe e fattura per email</li></ul>
-      <button class="btn btn-pri btn-block" data-act="amode" data-v="signup">Inizia adesso</button></div></section>
+      <li><b>Iscrivi l'attività</b><span>Nome, email, password e dati dell'attività. Attivi l'accesso con un pagamento unico.</span></li>
+      <li><b>Invita i clienti</b><span>Manda il tuo link di invito anche via WhatsApp o email: il cliente si iscrive gratis ed è collegato a te.</span></li>
+      <li><b>Ricevete in modo protetto</b><span>Documenti, foto e messaggi restano chiusi finché non vengono aperti. Si leggono tenendo premuto.</span></li>
+      <li><b>Si cancellano da soli</b><span>Un minuto dopo l'apertura il contenuto sparisce. Resta solo la ricevuta.</span></li></ol></section>
+    <section class="lsec"><div class="price"><h2>Un solo pagamento, per l'attività</h2><div class="big gt" style="margin:12px 0 4px">14,64 €</div><div class="muted">IVA inclusa in Europa · 18 $ nel resto del mondo<br>una tantum, nessun abbonamento · per i clienti è gratis</div>
+      <ul><li>Clienti illimitati con il tuo link di invito</li><li>Documenti, foto, vocali e video protetti</li><li>Ricevute di consegna e lettura</li><li>Pagamento sicuro con Stripe e fattura per email</li></ul>
+      <button class="btn btn-pri btn-block" data-act="amode" data-v="signup" data-k="attivita">Iscrivi la tua attività</button></div></section>
     <section class="lsec"><h2>Domande frequenti</h2>${FAQ.map(([q, a]) => `<details class="faq"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</section>
     <footer class="lfoot"><button class="lnk small" data-act="privacy">Privacy (GDPR)</button> · <button class="lnk small" data-act="cookie">Cookie</button> · <button class="lnk small" data-act="terms">Condizioni</button><br>
       Myvikon S.r.l. · P.IVA 02530810999 · Via XX Settembre 3/5, 16121 Genova<br>info@sunmex.site · PEC myvikon@pec.it</footer></div>`;
@@ -189,7 +202,7 @@ function vPay() {
     <div class="box price"><h2>Attiva SunMex</h2>
       <div class="seg" style="margin:14px 0 6px"><button type="button" class="${w ? "" : "on"}" data-act="preg" data-v="eu">Europa · €</button><button type="button" class="${w ? "on" : ""}" data-act="preg" data-v="world">Resto del mondo · $</button></div>
       <div class="big gt" style="margin:12px 0 4px">${w ? fmtPrice(me.usd, "usd") : fmtPrice(me.gross_eur, "eur")}</div>
-      <div class="muted">${w ? "senza IVA · una volta sola, per sempre" : `${fmtPrice(me.net_eur, "eur")} + IVA ${me.vat_rate}% · una volta sola, per sempre`}</div>
+      <div class="muted">${w ? "senza IVA · una volta sola, per sempre" : `IVA ${me.vat_rate}% inclusa · una volta sola, per sempre`}</div>
       <ul><li>Nessun abbonamento, nessun rinnovo</li><li>Messaggi, foto, vocali e video senza limiti</li><li>Pagamento sicuro con carta su Stripe</li><li>Fattura per email subito dopo</li></ul>
       <div style="text-align:left"><h3 style="margin:6px 0 10px">Dati per la fattura</h3>
         <label class="f"><span>Nome e cognome o ragione sociale</span><input class="in" id="bn" maxlength="120" autocomplete="name" value="${esc(bl.name || "")}"></label>
@@ -261,7 +274,7 @@ const devRows = () => {
   const row = (ic, t, sub, btn) => `<div class="drow"><span class="dic">${ic}</span><div class="grow"><b>${t}</b><div class="small muted">${sub}</div></div>${btn}</div>`, done = `<span class="tag g">✓ attivo</span>`;
   return row("📲", "Installa l'app", Dev.installed() ? "SunMex è installata su questo dispositivo." : Dev.ios() ? "In Safari tocca Condividi <b>⬆︎</b> e poi «Aggiungi alla schermata Home»." : Dev.evt ? "Aggiungila alla schermata Home: si apre come una vera app." : "Apri il menu del browser (⋮) e scegli «Installa app» o «Aggiungi a schermata Home».", Dev.installed() ? done : Dev.evt ? `<button class="btn btn-sm btn-pri" data-act="dinstall">Installa</button>` : "")
     + row("🔐", "Face ID o impronta", Dev.hasLock() ? "L'app si apre solo con il tuo volto o la tua impronta." : "Blocca l'app: per aprirla servirà il tuo volto o la tua impronta.", Dev.hasLock() ? `<button class="btn btn-sm" data-act="dbio" data-v="0">Togli</button>` : `<button class="btn btn-sm btn-pri" data-act="dbio" data-v="1">Attiva</button>`)
-    + row("🔔", "Notifiche", Dev.hasPush() ? "Ricevi un avviso quando arriva un messaggio, anche ad app chiusa." : "Ricevi un avviso quando arriva un messaggio (mai il contenuto).", Dev.hasPush() ? `<button class="btn btn-sm" data-act="dpush" data-v="0">Spegni</button>` : `<button class="btn btn-sm btn-pri" data-act="dpush" data-v="1">Attiva</button>`);
+    + row("🔔", "Notifiche", Dev.hasPush() ? "Ricevi un avviso quando arriva un messaggio, anche ad app chiusa." : "Ricevi un avviso quando arriva un messaggio (mai il contenuto).", Dev.hasPush() ? `<button class="btn btn-sm" data-act="dtest">Prova</button> <button class="btn btn-sm" data-act="dpush" data-v="0">Spegni</button>` : `<button class="btn btn-sm btn-pri" data-act="dpush" data-v="1">Attiva</button>`);
 };
 function onboarding() { sheet(`<h2>Porta SunMex sul telefono</h2><p class="muted small" style="margin:6px 0 4px">Tre passi per usarla al meglio: installala, proteggila e attiva gli avvisi.</p><div id="devbox">${devRows()}</div><button class="btn btn-block" style="margin-top:14px" data-act="sheetx">Fatto</button>`); SS.set("mi_onb", "1"); }
 const refreshDev = () => $$("#devbox").forEach(b => b.innerHTML = devRows());
@@ -271,7 +284,7 @@ async function unlock(silent) { try { await bioAsk(); S.locked = false; render()
 
 /* ===== accesso ===== */
 function vAuth() {
-  const hero = `<div class="hero"><div class="logo big"><i></i></div><h1 class="gt">SunMex</h1><p class="muted">Messaggi che esplodono dopo un minuto.</p></div>`;
+  const hero = `<div class="hero"><div class="logo big"><i></i></div><h1 class="gt">SunMex</h1><p class="muted">Il canale riservato tra attività e clienti.</p></div>`;
   if (S.recovery) return `<div class="auth">${hero}<form class="box card" id="f"><h2 style="margin-bottom:14px">${S.invited ? "Benvenuto! Scegli la tua password" : "Nuova password"}</h2><label class="f"><span>Scegli una password (almeno 8 caratteri)</span>${pwIn("np", "new-password", 'minlength="8" required')}</label><button class="btn btn-pri btn-block" data-act="newpass">Salva ed entra</button></form></div>`;
   if (S.mfa) return `<div class="auth">${hero}<form class="box card" id="f"><label class="f"><span>Codice di Google Authenticator</span><input class="in" id="lc" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" required></label><button class="btn btn-pri btn-block" data-act="mfa">Entra</button><p class="small" style="text-align:center;margin:12px 0 0"><button type="button" class="lnk" data-act="logout">Cambia account</button></p></form></div>`;
   if (S.me && S.me.blocked) return `<div class="auth">${hero}<div class="box card" style="text-align:center"><h2>Account sospeso</h2><p class="muted" style="margin-top:8px">Il tuo account è stato sospeso dall'assistenza.</p><button class="btn btn-block" data-act="logout">Esci</button></div></div>`;
@@ -280,63 +293,90 @@ function vAuth() {
   return `<div class="auth">${hero}
     <div class="box card">${f === "forgot" ? `<h2 style="margin-bottom:14px">Password dimenticata</h2>` : `<div class="seg"><button type="button" class="${f === "login" ? "on" : ""}" data-act="amode" data-v="login">Accedi</button><button type="button" class="${f === "signup" ? "on" : ""}" data-act="amode" data-v="signup">Registrati</button></div>`}
     <form id="f" novalidate>
-      ${f === "signup" ? `<label class="f"><span>Il tuo nome (lo vedranno gli altri)</span><input class="in" id="sn" maxlength="40" autocomplete="name" required></label>` : ""}
+      ${f === "signup" && S.inviteBiz ? `<div class="invcard">${avatar({ ...S.inviteBiz, kind: "attivita" })}<div class="grow"><span class="tiny muted">Ti ha invitato</span><br><b>${esc(S.inviteBiz.name)}</b>${S.inviteBiz.verified ? ` <span class="vbadge" title="Attività verificata">✓</span>` : ""}${S.inviteBiz.categoria ? `<div class="tiny muted">${esc(S.inviteBiz.categoria)}</div>` : ""}</div></div>` : ""}
+      ${f === "signup" && !S.inviteBiz ? `<div class="seg" style="margin-bottom:12px"><button type="button" class="${S.skind === "attivita" ? "on" : ""}" data-act="skind" data-v="attivita">Attività</button><button type="button" class="${S.skind === "cliente" ? "on" : ""}" data-act="skind" data-v="cliente">Cliente</button></div>
+        <p class="tiny muted" style="margin:-4px 0 12px">${S.skind === "attivita" ? "Per professionisti e negozi: ricevi un link per invitare i tuoi clienti. Attivazione con un pagamento unico." : "Gratis. Di solito entri con il link che ti manda l'attività: così sei già collegato a lei."}</p>` : ""}
+      ${f === "signup" ? `<label class="f"><span>${S.skind === "attivita" && !S.inviteBiz ? "Nome dell'attività (lo vedranno i clienti)" : "Il tuo nome (lo vedrà l'attività)"}</span><input class="in" id="sn" maxlength="40" autocomplete="${S.skind === "attivita" && !S.inviteBiz ? "organization" : "name"}" required></label>` : ""}
       <label class="f"><span>Email</span><input class="in" id="se" type="${f === "login" ? "text" : "email"}" inputmode="email" autocomplete="${f === "login" ? "username" : "email"}" autocapitalize="off" spellcheck="false" required></label>
       ${f !== "forgot" ? `<label class="f"><span>Password${f === "signup" ? " (almeno 8 caratteri)" : ""}</span>${pwIn("sp", f === "signup" ? "new-password" : "current-password", "required")}</label>` : ""}
-      ${f === "signup" ? `<label class="f" style="margin-bottom:6px"><span>Dove ti trovi?</span></label><div class="seg"><button type="button" class="${S.region === "eu" ? "on" : ""}" data-act="sreg" data-v="eu">Europa · €</button><button type="button" class="${S.region === "world" ? "on" : ""}" data-act="sreg" data-v="world">Resto del mondo · $</button></div>` : ""}
+      ${f === "signup" && S.skind === "attivita" && !S.inviteBiz ? `<label class="f" style="margin-bottom:6px"><span>Dove ti trovi?</span></label><div class="seg"><button type="button" class="${S.region === "eu" ? "on" : ""}" data-act="sreg" data-v="eu">Europa · €</button><button type="button" class="${S.region === "world" ? "on" : ""}" data-act="sreg" data-v="world">Resto del mondo · $</button></div>` : ""}
       ${f === "signup" ? `<label class="chk"><input type="checkbox" id="spr"><span>Ho letto l'<button type="button" class="lnk" style="padding:0" data-act="privacy">informativa sulla privacy</button> e accetto le <button type="button" class="lnk" style="padding:0" data-act="terms">condizioni d'uso e di vendita</button>.</span></label>` : ""}
-      <button class="btn btn-pri btn-block" data-act="${f}">${f === "login" ? "Entra" : f === "signup" ? "Crea il mio account" : "Mandami il link"}</button>
+      <button class="btn btn-pri btn-block" data-act="${f}">${f === "login" ? "Entra" : f === "signup" ? (S.skind === "attivita" && !S.inviteBiz ? "Iscrivi l'attività" : "Crea il mio account gratis") : "Mandami il link"}</button>
     </form>
     <p class="small" style="text-align:center;margin:14px 0 0">${f === "login" ? `<button type="button" class="lnk" data-act="amode" data-v="forgot">Password dimenticata?</button>` : f === "forgot" ? `<button type="button" class="lnk" data-act="amode" data-v="login">Torna all'accesso</button>` : ""}</p></div>
     <p class="tiny muted" style="margin-top:18px;text-align:center"><button type="button" class="lnk tiny" data-act="home">← Home</button> · ${langBtn("lnk tiny")} · <button type="button" class="lnk tiny" data-act="privacy">Privacy</button> · <button type="button" class="lnk tiny" data-act="terms">Condizioni</button></p></div>`;
 }
 
 /* ===== schermate principali ===== */
-const nav = () => { const u = S.chats.reduce((s, c) => s + c.unread, 0); return `<nav class="nav">${[["chats", "Chat", I.chat], ["people", "Persone", I.ppl], ["profile", "Profilo", I.me]].concat(S.me.is_admin ? [["admin", "Tecnico", I.adm]] : [])
+const nav = () => { const u = S.chats.reduce((s, c) => s + c.unread, 0); return `<nav class="nav">${[["chats", "Chat", I.chat], ["people", S.me.is_help ? "Persone" : isBiz() ? "Clienti" : "Attività", I.ppl], ["profile", "Profilo", I.me]].concat(S.me.is_admin ? [["admin", "Tecnico", I.adm]] : [])
   .map(([k, l, ic]) => `<button class="${S.view === k ? "on" : ""}" data-act="go" data-v="${k}">${ic}${l}${k === "chats" && u ? `<span class="dot">${u}</span>` : ""}</button>`).join("")}</nav>`; };
+const vb = u => u && u.kind === "attivita" && u.verified ? ` <span class="vbadge" title="Attività verificata">✓</span>` : "";
+const isBiz = () => S.me && S.me.kind === "attivita" && !S.me.is_help;
+const inviteUrl = () => `${location.origin}/?a=${S.me.code}`;
 const topBar = (title, extra = "") => `<header class="top"><div class="logo sm"><i></i></div><div class="brand grow gt">${title}</div>${extra}</header>`;
 function chatsHtml() {
   const list = S.chats.slice(); const help = S.me.help_id && !S.me.is_help && !list.some(c => c.other === S.me.help_id);
-  const row = (c, i) => { const sub = c.unread ? `💣 ${c.unread === 1 ? "1 messaggio da aprire" : c.unread + " messaggi da aprire"}` : c.burning ? "🔥 Sta bruciando…" : c.sent ? `✓ ${c.sent === 1 ? "1 tuo messaggio in attesa" : c.sent + " tuoi messaggi in attesa"}` : c.is_help ? "Scrivici per qualsiasi cosa" : "Nessun messaggio in sospeso";
-    return `<button class="item ${c.unread ? "hot" : ""}" style="animation-delay:${Math.min(i, 8) * 40}ms" data-act="open" data-id="${c.other}">${avatar(c)}<span class="grow"><b>${esc(c.name)}</b><span class="sub">${sub}</span></span>${c.unread ? `<span class="badge">${c.unread}</span>` : ""}</button>`; };
+  const row = (c, i) => { const sub = c.unread ? `🔒 ${c.unread === 1 ? "1 messaggio da aprire" : c.unread + " messaggi da aprire"}` : c.burning ? "⏳ Aperto, si cancella a breve" : c.sent ? `✓ ${c.sent === 1 ? "1 tuo messaggio in attesa" : c.sent + " tuoi messaggi in attesa"}` : c.is_help ? "Scrivici per qualsiasi cosa" : "Nessun messaggio in sospeso";
+    return `<button class="item ${c.unread ? "hot" : ""}" style="animation-delay:${Math.min(i, 8) * 40}ms" data-act="open" data-id="${c.other}">${avatar(c)}<span class="grow"><b>${esc(c.name)}</b>${vb(c)}<span class="sub">${sub}</span></span>${c.unread ? `<span class="badge">${c.unread}</span>` : ""}</button>`; };
   const nudge = !Dev.need() ? "" : `<button class="item nudge" data-act="onb"><span class="av bot">📲</span><span class="grow"><b>${Dev.installed() ? "Attiva le notifiche" : "Installa SunMex sul telefono"}</b><span class="sub">${Dev.installed() ? "Altrimenti non ti accorgi dei nuovi messaggi" : "Così senti le notifiche quando ti scrivono"}</span></span></button>`;
-  const guida = nudge + `<button class="item" data-act="go" data-v="bot"><span class="av bot">🤖</span><span class="grow"><b>Guida SunMex</b><span class="sub">Ti spiego come funziona l'app</span></span></button>`;
+  const guida = nudge;
   return guida + (help ? row({ other: S.me.help_id, name: "Assistenza", is_help: true, unread: 0, burning: 0, sent: 0 }, 0) : "") + list.map(row).join("") +
-    (list.length < 2 ? `<div class="empty" style="padding-top:26px"><p>Tocca + per scrivere a qualcuno.<br>Ogni messaggio esplode un minuto dopo l'apertura.</p></div>` : "");
+    (list.length < 2 ? `<div class="empty" style="padding-top:26px"><p>${isBiz() ? "Invita i tuoi clienti dalla scheda «Clienti»: con il tuo link si iscrivono gratis e sono collegati a te." : S.me.is_help ? "Tocca + per scrivere a qualcuno." : "Tocca + per scrivere alle attività che ti hanno invitato."}<br>Ogni messaggio si cancella un minuto dopo l'apertura.</p></div>` : "");
 }
-const vChats = () => topBar("SunMex") + `<div class="scroll" id="list">${chatsHtml()}</div><button class="fab" data-act="go" data-v="people" aria-label="Nuova chat">${I.plus}</button>` + nav();
-const peopleHtml = () => S.people.length ? S.people.map((u, i) => `<button class="item" style="animation-delay:${Math.min(i, 10) * 30}ms" data-act="open" data-id="${u.id}">${avatar(u)}<span class="grow"><b>${esc(u.name)}</b><span class="sub">${u.is_help ? "Assistenza · scrivici per qualsiasi cosa" : u.online ? "In linea" : "Tocca per scrivere"}</span></span></button>`).join("")
-  : `<div class="empty"><p>${S.q ? "Nessuno con questo nome." : "Ancora nessun altro iscritto: invita qualcuno a registrarsi."}</p></div>`;
-const vPeople = () => topBar("Persone") + `<div class="scroll"><div class="search">${I.srch}<input class="in" id="pq" placeholder="Cerca per nome" value="${esc(S.q)}" autocomplete="off"></div><div id="plist">${peopleHtml()}</div></div>` + nav();
+const vChats = () => topBar("SunMex") + `<div class="scroll" id="list">${chatsHtml()}</div><button class="fab" data-act="go" data-v="people" aria-label="Nuova chat">${I.plus}</button><button class="botfab" data-act="go" data-v="bot" aria-label="Guida SunMex" title="Guida SunMex">?</button>` + nav();
+const peopleHtml = () => S.people.length ? S.people.map((u, i) => `<button class="item" style="animation-delay:${Math.min(i, 10) * 30}ms" data-act="open" data-id="${u.id}">${avatar(u)}<span class="grow"><b>${esc(u.name)}</b>${vb(u)}<span class="sub">${u.is_help ? "Assistenza · scrivici per qualsiasi cosa" : [u.kind === "attivita" && u.categoria ? esc(u.categoria) : u.my_client ? "Cliente" : "", u.online ? "In linea" : ""].filter(Boolean).join(" · ") || "Tocca per scrivere"}</span></span></button>`).join("")
+  : `<div class="empty"><p>${S.q ? "Nessuno con questo nome." : isBiz() ? "Ancora nessun cliente: manda il tuo link di invito." : "Ancora nessuna attività: apri il link che ti ha mandato l'attività o inserisci il suo codice qui sopra."}</p></div>`;
+const peopleTop = () => S.me.is_help ? "" : isBiz() ? `<div class="card invbox"><h2>Invita i tuoi clienti</h2><p class="small muted" style="margin:6px 0 10px">Manda questo link (anche via WhatsApp o email): il cliente si iscrive gratis ed è subito collegato a te.</p>
+    <div class="invlink" data-ni>${esc(inviteUrl())}</div><div class="row" style="margin-top:10px"><button class="btn btn-pri grow" data-act="ishare">Condividi il link</button><button class="btn grow" data-act="icopy">Copia</button></div>
+    <p class="tiny muted" style="margin:10px 0 0">Codice attività: <b data-ni>${esc(S.me.code || "")}</b></p></div>`
+  : `<div class="card invbox"><h2>Aggiungi un'attività</h2><p class="small muted" style="margin:6px 0 10px">Hai un codice attività? Scrivilo qui. Di solito basta aprire il link che ti ha mandato l'attività.</p>
+    <div class="row" style="flex-wrap:nowrap"><input class="in grow" id="jcode" maxlength="8" placeholder="ABCD2345" autocapitalize="characters" spellcheck="false" autocomplete="off"><button class="btn btn-pri" data-act="join">Aggiungi</button></div></div>`;
+const vPeople = () => topBar(S.me.is_help ? "Persone" : isBiz() ? "Clienti" : "Attività") + `<div class="scroll">${peopleTop()}<div class="search">${I.srch}<input class="in" id="pq" placeholder="Cerca per nome" value="${esc(S.q)}" autocomplete="off"></div><div id="plist">${peopleHtml()}</div></div>` + nav();
 
 function msgHtml(m) {
   const [ic, lb] = KIND[m.kind], extra = m.kind === "audio" && m.meta.secs ? " · " + mmss(m.meta.secs) : m.meta.size && m.kind !== "text" ? " · " + kb(m.meta.size) : "";
   const fuse = m.expires_at ? `<div class="fuse"><i style="width:${Math.max(0, secsLeft(m.expires_at) / 60 * 100)}%"></i></div>` : "";
-  if (m.mine) return `<div class="b me ${m.expires_at ? "burn" : ""}" data-m="${m.id}" ${m.expires_at ? `data-exp="${m.expires_at}"` : ""}><div class="k"><span class="ic">${m.expires_at ? "🔥" : "💣"}</span><span>${lb} ${m.kind === "photo" ? "sigillata" : "sigillato"}${extra}</span></div>
-      <div class="st">${hhmm(m.at)} · ${m.expires_at ? `Aperto: esplode tra <b class="cd">${Math.max(0, Math.ceil(secsLeft(m.expires_at)))}</b> s` : `Non ancora aperto <button class="lnk tiny" style="padding:0 4px" data-act="unsend" data-id="${m.id}">Ritira</button>`}</div>${fuse}</div>`;
-  return `<div class="b you ${m.expires_at ? "burn" : "sealed"}" role="button" tabindex="0" data-act="read" data-id="${m.id}" data-m="${m.id}" ${m.expires_at ? `data-exp="${m.expires_at}"` : ""}><div class="k"><span class="ic">${m.expires_at ? "🔥" : ic}</span><span>${m.expires_at ? "Tocca per rivederlo" : lb + extra + " · tocca per aprire"}</span></div>
-      <div class="st">${hhmm(m.at)} · ${m.expires_at ? `esplode tra <b class="cd">${Math.max(0, Math.ceil(secsLeft(m.expires_at)))}</b> s` : "Esploderà un minuto dopo l'apertura"}</div>${fuse}</div>`;
+  if (m.mine) return `<div class="b me ${m.expires_at ? "burn" : ""}" data-m="${m.id}" ${m.expires_at ? `data-exp="${m.expires_at}"` : ""}><div class="k"><span class="ic">${m.expires_at ? "⏳" : "🔒"}</span><span>${lb} ${m.kind === "photo" ? "protetta" : "protetto"}${extra}</span></div>
+      <div class="st">${hhmm(m.at)} · ${m.expires_at ? `Aperto: si cancella tra <b class="cd">${Math.max(0, Math.ceil(secsLeft(m.expires_at)))}</b> s` : `Non ancora aperto <button class="lnk tiny" style="padding:0 4px" data-act="unsend" data-id="${m.id}">Ritira</button>`}</div>${fuse}</div>`;
+  return `<div class="b you ${m.expires_at ? "burn" : "sealed"}" role="button" tabindex="0" data-act="read" data-id="${m.id}" data-m="${m.id}" ${m.expires_at ? `data-exp="${m.expires_at}"` : ""}><div class="k"><span class="ic">${m.expires_at ? "⏳" : ic}</span><span>${m.expires_at ? "Tocca per rivederlo" : lb + extra + " · tocca per aprire"}</span></div>
+      <div class="st">${hhmm(m.at)} · ${m.expires_at ? `si cancella tra <b class="cd">${Math.max(0, Math.ceil(secsLeft(m.expires_at)))}</b> s` : "Si cancellerà un minuto dopo l'apertura"}</div>${fuse}</div>`;
 }
-const msgsHtml = () => S.thrLoad ? `<div class="empty"><span class="spin"></span></div>` : S.msgs.length ? S.msgs.map(msgHtml).join("") : `<div class="hintbox"><div class="logo big"><i></i></div><p><b>Nessun messaggio in sospeso.</b></p><p>Quello che scrivi resta sigillato finché ${esc(S.other.name)} non lo apre. Da quel momento ha un minuto, poi esplode per sempre.</p></div>`;
+/* ricevute: dei messaggi già cancellati restano solo tipo e orari */
+const logHtml = () => (S.log || []).length ? `<div class="loghead">Ricevute · il contenuto non c'è più</div>` + S.log.map(g => `<div class="logrow ${g.mine ? "me" : ""}">${KIND[g.kind] ? KIND[g.kind][0] : "✉️"} ${g.mine ? "Hai mandato" : "Hai ricevuto"} ${(KIND[g.kind] ? KIND[g.kind][1] : "").toLowerCase()} · ${fmtDT(g.at)}${g.opened_at ? ` · aperto ${hhmm(g.opened_at)}` : " · mai aperto"} · cancellato</div>`).join("") : "";
+const msgsHtml = () => S.thrLoad ? `<div class="empty"><span class="spin"></span></div>` : logHtml() + (S.msgs.length ? S.msgs.map(msgHtml).join("") : `<div class="hintbox">${(S.log || []).length ? "" : `<div class="logo big"><i></i></div>`}<p><b>Nessun messaggio in sospeso.</b></p><p>Quello che mandi resta chiuso finché ${esc(S.other.name)} non lo apre. Da quel momento ha un minuto, poi si cancella. Resta solo la ricevuta.</p></div>`);
 function vThread() {
   const o = S.other;
-  return `<header class="top"><button class="iconbtn" data-act="go" data-v="chats" aria-label="Indietro">${I.back}</button>${avatar(o, "sm")}<div class="grow"><b>${esc(o.name)}</b><div class="tiny muted" id="ostat">${o.is_help ? "Assistenza" : o.online ? "In linea" : "Non in linea"}</div></div></header>
+  return `<header class="top"><button class="iconbtn" data-act="go" data-v="chats" aria-label="Indietro">${I.back}</button>${avatar(o, "sm")}<div class="grow"><b>${esc(o.name)}</b>${vb(o)}<div class="tiny muted" id="ostat">${o.is_help ? "Assistenza" : o.online ? "In linea" : "Non in linea"}</div></div>${o.is_help ? "" : `<button class="iconbtn" data-act="tmenu" aria-label="Altre azioni">⋯</button>`}</header>
     <div class="msgs" id="msgs">${msgsHtml()}</div>
     <div class="composer" id="composer">${composerHtml()}</div>`;
 }
-const composerHtml = () => S.rec ? `<button class="cbtn" data-act="reccancel" aria-label="Annulla">${I.x}</button><div class="recbar"><i></i><span id="rect">0:00</span><div class="lv" id="reclv">${"<u></u>".repeat(18)}</div></div><button class="cbtn send" data-act="recsend" aria-label="Invia il vocale">${I.send}</button>`
+const composerHtml = () => S.other && S.other.can_write === false ? `<p class="small muted" style="margin:6px auto;text-align:center">Non siete collegati: per scrivervi serve l'invito dell'attività.</p>` : S.rec ? `<button class="cbtn" data-act="reccancel" aria-label="Annulla">${I.x}</button><div class="recbar"><i></i><span id="rect">0:00</span><div class="lv" id="reclv">${"<u></u>".repeat(18)}</div></div><button class="cbtn send" data-act="recsend" aria-label="Invia il vocale">${I.send}</button>`
   : `<button class="cbtn" data-act="attach" aria-label="Allega">${I.clip}</button><textarea class="in" id="tx" rows="1" maxlength="4000" placeholder="Scrivi un messaggio…"></textarea><button class="cbtn" data-act="rec" id="micb" aria-label="Registra un vocale">${I.mic}</button><button class="cbtn send" data-act="send" id="sendb" aria-label="Invia" hidden>${I.send}</button>
      <input type="file" id="fmedia" accept="image/*,video/*" hidden><input type="file" id="fcam" accept="image/*" capture="environment" hidden><input type="file" id="ffile" hidden>`;
 
+const blockedHtml = () => S.blocked && S.blocked.length ? `<h3 style="margin:14px 0 6px">Persone bloccate</h3>${S.blocked.map(u => `<div class="drow">${avatar(u, "sm")}<div class="grow"><b>${esc(u.name)}</b></div><button class="btn btn-sm" data-act="unblock" data-id="${u.id}">Sblocca</button></div>`).join("")}` : "";
+const bizCard = () => { const b = S.me.biz || {}; return `<div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h2>La tua attività</h2>${S.me.verified ? `<span class="tag g">✓ Verificata</span>` : `<span class="tag">In attesa di verifica</span>`}</div>
+      <p class="tiny muted" style="margin:6px 0 10px">Il nome dell'attività è quello qui sopra. Con partita IVA e ragione sociale controllate i clienti vedono la spunta ✓.</p>
+      <label class="f"><span>Partita IVA</span><input class="in" id="bpiva" maxlength="20" value="${esc(b.piva || "")}" autocapitalize="characters" spellcheck="false"></label>
+      <label class="f"><span>Settore (es. Consulenza mutui, Agenzia immobiliare)</span><input class="in" id="bcat" maxlength="60" value="${esc(b.categoria || "")}"></label>
+      <label class="f"><span>Città</span><input class="in" id="bcit" maxlength="60" value="${esc(b.citta || "")}"></label>
+      <button class="btn btn-pri btn-block" data-act="bizsave">Salva i dati dell'attività</button>
+      <p class="tiny muted" style="margin:12px 0 0">Il tuo link di invito è nella scheda «Clienti».</p></div>`; };
+async function loadBlocked() { S.blocked = await rpc("mi_blocked_list"); const b = $("#blkbox"); if (b) b.innerHTML = blockedHtml(); }
 function vProfile() {
   const me = S.me;
-  return topBar("Profilo") + `<div class="scroll"><div class="card" style="text-align:center"><div style="display:grid;place-items:center;margin-bottom:12px" id="pav">${avatar(me, "lg")}</div>
+  return topBar("Profilo") + `<div class="scroll"><div class="card" style="text-align:center"><button type="button" class="pavbtn" data-act="pfoto" aria-label="Cambia la foto del profilo"><span id="pav">${avatar(me, "lg")}</span><span class="pavcam">📷</span></button>
+      <div class="small" style="margin:-4px 0 12px"><button type="button" class="lnk small" data-act="pfoto">${me.avatar ? "Cambia foto" : "Aggiungi una foto"}</button>${me.avatar ? ` · <button type="button" class="lnk small" data-act="pfotox">Togli</button>` : ""}</div>
+      <input type="file" id="favatar" accept="image/*" hidden>
       <label class="f" style="text-align:left"><span>Il tuo nome</span><input class="in" id="pn" maxlength="40" value="${esc(me.name)}"></label>
       <label class="f" style="text-align:left"><span>Colore</span><input type="range" class="hue" id="ph" min="0" max="360" value="${me.hue}"></label>
       <button class="btn btn-pri btn-block" data-act="psave">Salva</button><p class="tiny muted" style="margin:12px 0 0">${esc(me.email)}</p></div>
-    <div class="card" style="margin-top:14px"><h2>Come funziona</h2><ol class="how small muted"><li>Il messaggio resta <b>sigillato</b> finché chi lo riceve non lo apre.</li><li>Dall'apertura ha <b>60 secondi</b>, poi esplode e viene cancellato per sempre dai nostri server.</li><li>Si legge solo <b>tenendo premuto</b>: appena esci dall'app lo schermo si oscura.</li><li>Finché non è stato aperto puoi <b>ritirarlo</b>.</li></ol>
+    <div class="card" style="margin-top:14px"><h2>Come funziona</h2><ol class="how small muted"><li>Il messaggio resta <b>chiuso</b> finché chi lo riceve non lo apre.</li><li>Dall'apertura ha <b>60 secondi</b>, poi si cancella per sempre dai nostri server. Resta solo la ricevuta.</li><li>Si legge solo <b>tenendo premuto</b>: appena esci dall'app lo schermo si oscura.</li><li>Finché non è stato aperto puoi <b>ritirarlo</b>.</li></ol>
       <p class="tiny muted" style="margin:0">Nessuna app web può impedire del tutto una foto fatta con un altro telefono: il nome di chi guarda compare in filigrana proprio per scoraggiarla.</p></div>
     <div class="card" style="margin-top:14px"><h2>Password</h2><label class="f" style="margin-top:8px"><span>Nuova password (almeno 8 caratteri)</span>${pwIn("cp", "new-password")}</label><button class="btn" data-act="chpass">Cambia password</button></div>
+    ${isBiz() ? bizCard() : ""}
+    <div class="card" style="margin-top:14px"><h2>Privacy</h2><p class="small muted" style="margin:8px 0 0">${isBiz() ? "Ti scrivono solo i clienti che hai invitato." : "Ti scrivono solo le attività che ti hanno invitato."} Per bloccare o segnalare qualcuno apri la conversazione e tocca ⋯ in alto.</p>
+      <div id="blkbox">${blockedHtml()}</div></div>
     <div class="card" style="margin-top:14px"><h2>Su questo dispositivo</h2><div id="devbox" style="margin-top:6px">${devRows()}</div></div>
     ${me.is_admin ? `<div class="card" style="margin-top:14px"><h2>Sicurezza</h2>${S.hasMfa ? `<p style="margin-top:8px" class="okc">✓ Google Authenticator attivo</p>` : `<p class="muted small" style="margin-top:8px">Proteggi l'area Tecnico con il codice di Google Authenticator.</p><div id="mfabox"><button class="btn" data-act="mfastart">Attiva Google Authenticator</button></div>`}</div>` : ""}
     <div class="card" style="margin-top:14px"><div class="row"><button class="btn grow" data-act="go" data-v="bot">Guida</button><button class="btn grow" data-act="logout">Esci</button></div>
@@ -355,7 +395,8 @@ function adminHtml() {
   const s = a.stats, q = S.aq.toLowerCase(), us = a.users.filter(u => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
   const money = [s.incasso_eur ? fmtPrice(s.incasso_eur, "eur") : "", s.incasso_usd ? fmtPrice(s.incasso_usd, "usd") : ""].filter(Boolean).join(" + ") || "0 €";
   const pay = u => u.staff ? "" : u.paid_at ? `<span class="tag g">pagato ${fmtPrice(u.paid_amount || 0, u.paid_currency)}</span>${u.invoiced ? `<span class="tag g">fattura ${esc(u.invoice_number || "")}</span>` : `<span class="tag r">fattura da fare</span>`}` : u.free ? `<span class="tag">gratuito</span>` : `<span class="tag r">non ha pagato</span>`;
-  return `<div id="afun">${funnelHtml()}</div><div class="stats" id="astats">${[["iscritti", "Iscritti"], ["online", "In linea"], ["nuovi_7g", "Nuovi in 7 giorni"], ["paganti", "Hanno pagato"], ["gratuiti", "Gratuiti"], ["da_pagare", "Devono pagare"], ["in_attesa", "Messaggi sigillati"], ["in_fiamme", "In fiamme"], ["bloccati", "Sospesi"]].map(([k, l], i) => `<div style="animation-delay:${i * 50}ms"><b class="gt">${s[k]}</b><span>${l}</span></div>`).join("")}</div>
+  const reps = (a.reports || []).length ? `<div class="card" style="margin-bottom:14px;border-color:rgba(255,77,77,.45)"><h2>⚠️ Segnalazioni da vedere</h2>${a.reports.map(r => `<div class="frow"><b>${esc(r.who || "—")}</b> <span class="tiny muted">segnalato da ${esc(r.from || "—")} · ${fmtDT(r.at)}</span><div class="small" style="margin:4px 0">${esc(r.reason || "")}</div><div class="tiny muted" style="word-break:break-all">${esc(r.who_email || "")}</div><div class="acts" style="margin-top:6px">${r.who_id ? `<button class="btn btn-sm" data-act="open" data-id="${r.who_id}">Scrivi</button><button class="btn btn-sm" data-act="ablock" data-id="${r.who_id}">Sospendi</button>` : ""}<button class="btn btn-sm" data-act="arepdone" data-id="${r.id}">Archivia</button></div></div>`).join("")}</div>` : "";
+  return `${reps}<div id="afun">${funnelHtml()}</div><div class="stats" id="astats">${[["attivita", "Attività"], ["verificate", "Verificate"], ["clienti", "Clienti"], ["online", "In linea"], ["nuovi_7g", "Nuovi in 7 giorni"], ["paganti", "Hanno pagato"], ["gratuiti", "Gratuiti"], ["da_pagare", "Devono pagare"], ["in_attesa", "Messaggi chiusi"], ["in_fiamme", "Aperti, in cancellazione"], ["segnalazioni", "Segnalazioni"], ["bloccati", "Sospesi"]].map(([k, l], i) => `<div style="animation-delay:${i * 50}ms"><b class="gt">${s[k]}</b><span>${l}</span></div>`).join("")}</div>
     <p class="tiny muted">Incassato: <b>${money}</b>. I messaggi non sono leggibili nemmeno da qui: vedi solo quanti ce ne sono.</p>
     <details class="faq" ${a.config.pay_link && a.config.pay_link_usd ? "" : "open"}><summary>Pagamenti ${a.config.pay_link && a.config.pay_link_usd ? "· attivi" : "· da collegare"}</summary><div style="padding:0 16px 16px">
       <label class="f"><span>Link Stripe in euro · ${fmtPrice(a.config.gross_eur, "eur")} (${fmtPrice(a.config.net_eur, "eur")} + IVA)</span><input class="in" id="apl" value="${esc(a.config.pay_link)}" placeholder="https://buy.stripe.com/…" autocomplete="off" spellcheck="false"></label>
@@ -366,9 +407,9 @@ function adminHtml() {
       <label class="f"><span>Nome</span><input class="in" id="an" maxlength="40" autocomplete="off"></label><label class="f"><span>Email</span><input class="in" id="ae" type="email" autocomplete="off" autocapitalize="off"></label>
       <label class="f"><span>Password provvisoria (facoltativa)</span><input class="in" id="ap" autocomplete="off" placeholder="Vuota = gli arriva l'invito per email"></label>
       <button class="btn btn-pri btn-sm" data-act="anew">Crea account gratuito</button></div></details>
-    ${us.map(u => `<div class="urow ${u.blocked ? "blk" : ""}"><div class="row">${avatar(u, "sm")}<div class="grow"><b>${esc(u.name)}</b>${u.staff ? `<span class="tag">staff</span>` : ""}${pay(u)}${u.blocked ? `<span class="tag r">sospeso</span>` : ""}${u.confirmed === false ? `<span class="tag r">email non confermata</span>` : ""}
-        <div class="small muted" style="word-break:break-all;-webkit-user-select:text;user-select:text">${esc(u.email)}</div><div class="tiny muted">Iscritto il ${fmtD(u.created_at)} · visto ${u.online ? "adesso" : fmtD(u.last_seen)} · ${u.chats} chat · ${u.pending} in sospeso</div></div></div>
-      <div class="acts">${u.id === S.me.id ? "" : `<button class="btn btn-sm" data-act="open" data-id="${u.id}">Scrivi</button>`}<button class="btn btn-sm" data-act="aren" data-id="${u.id}">Rinomina</button>
+    ${us.map(u => `<div class="urow ${u.blocked ? "blk" : ""}"><div class="row">${avatar(u, "sm")}<div class="grow"><b>${esc(u.name)}</b>${u.staff ? `<span class="tag">staff</span>` : u.is_help ? "" : u.kind === "cliente" ? `<span class="tag">cliente</span>` : `<span class="tag">attività · ${u.clients || 0} clienti</span>${u.verified ? `<span class="tag g">✓ verificata</span>` : `<span class="tag r">da verificare</span>`}`}${u.kind === "cliente" ? "" : pay(u)}${u.blocked ? `<span class="tag r">sospeso</span>` : ""}${u.confirmed === false ? `<span class="tag r">email non confermata</span>` : ""}
+        <div class="small muted" style="word-break:break-all;-webkit-user-select:text;user-select:text">${esc(u.email)}</div>${u.kind === "attivita" && u.biz ? `<div class="tiny muted">${esc([u.biz.categoria, u.biz.citta, u.biz.piva ? "P.IVA " + u.biz.piva : ""].filter(Boolean).join(" · "))}</div>` : ""}<div class="tiny muted">Iscritto il ${fmtD(u.created_at)} · visto ${u.online ? "adesso" : fmtD(u.last_seen)} · ${u.chats} chat · ${u.pending} in sospeso</div></div></div>
+      <div class="acts">${u.id === S.me.id ? "" : `<button class="btn btn-sm" data-act="open" data-id="${u.id}">Scrivi</button>`}<button class="btn btn-sm" data-act="aren" data-id="${u.id}">Rinomina</button>${u.kind === "attivita" && !u.staff && !u.is_help ? `<button class="btn btn-sm" data-act="aver" data-id="${u.id}">${u.verified ? "Togli verifica" : "✓ Verifica"}</button>` : ""}
         ${u.staff ? "" : `${u.free && !u.paid_at ? `<button class="btn btn-sm" data-act="ainv" data-id="${u.id}">Manda invito</button>` : ""}<button class="btn btn-sm" data-act="apass" data-id="${u.id}">Mail nuova password</button>${u.paid_at && !u.invoiced ? `<button class="btn btn-sm" data-act="afat" data-id="${u.id}">Fai la fattura</button>` : ""}${u.paid_at ? "" : `<button class="btn btn-sm" data-act="afree" data-id="${u.id}">${u.free ? "Togli gratuito" : "Rendi gratuito"}</button>`}<button class="btn btn-sm" data-act="ablock" data-id="${u.id}">${u.blocked ? "Riattiva" : "Sospendi"}</button><button class="btn btn-sm btn-bad" data-act="adel" data-id="${u.id}">Elimina</button>`}</div></div>`).join("") || `<div class="empty">Nessun iscritto trovato.</div>`}`;
 }
 const vAdmin = () => topBar("Tecnico") + `<div class="scroll"><div class="search">${I.srch}<input class="in" id="aq" placeholder="Cerca per nome o email" value="${esc(S.aq)}" autocomplete="off"></div><div id="alist">${adminHtml()}</div></div>` + nav();
@@ -386,9 +427,10 @@ function render() {
 }
 async function go(v, arg) {
   if (S.rec) stopRec(false); closeVault(); S.view = v;
-  if (v === "thread") { S.other = arg; S.msgs = []; S.thrLoad = true; render(); await loadThread(true); return; }
+  if (v === "thread") { S.other = arg; S.msgs = []; S.log = []; S.thrLoad = true; render(); await loadThread(true); return; }
   render();
   if (v === "chats") loadChats(); if (v === "people") loadPeople(); if (v === "admin") loadAdmin();
+  if (v === "profile") loadBlocked().catch(() => {});
   if (v === "profile" && S.me.is_admin) { const { data: f } = await sb.auth.mfa.listFactors(); const has = ((f && f.totp) || []).some(x => x.status === "verified"); if (has !== S.hasMfa) { S.hasMfa = has; if (S.view === "profile") render(); } }
 }
 async function loadChats() {
@@ -403,12 +445,12 @@ async function loadAdmin(light) { S.admin = await rpc("mi_admin_users"); const e
   put(el, adminHtml()); }
 async function loadThread(first) {
   const oid = S.other.id; let j; try { j = await rpc("mi_thread", { p_other: oid }); } finally { if (first) S.thrLoad = false; } if (S.view !== "thread" || S.other.id !== oid) return;
-  S.off = new Date(j.now).getTime() - Date.now(); const prev = S.msgs, el = $("#msgs"); S.other = j.other; S.msgs = j.messages;
+  S.off = new Date(j.now).getTime() - Date.now(); const prev = S.msgs, el = $("#msgs"); const cw = (S.other && S.other.can_write === false) !== (j.other.can_write === false); S.other = j.other; S.msgs = j.messages; S.log = j.log || []; if (cw && $("#composer")) $("#composer").innerHTML = composerHtml();   // il campo di scrittura si ridisegna solo se cambia il permesso, mai mentre scrivi
   const st = $("#ostat"); if (st) st.textContent = j.other.is_help ? "Assistenza" : j.other.online ? "In linea" : "Non in linea";
   const ids = new Set(S.msgs.map(m => m.id)), gone = prev.filter(m => !ids.has(m.id)), old = new Set(prev.map(m => m.id)), fresh = S.msgs.filter(m => !old.has(m.id));
   for (const m of gone) { const b = $(`[data-m="${m.id}"]`, el); if (b && !b.classList.contains("boom")) explodeBubble(b); }
   if (!first && fresh.some(m => !m.mine)) { sfx.in(); if (navigator.vibrate) navigator.vibrate(40); }
-  const sig = JSON.stringify(S.msgs.map(m => [m.id, m.opened_at]));
+  const sig = JSON.stringify([S.msgs.map(m => [m.id, m.opened_at]), S.log.length]);
   if (el._sig === sig && !first) return; el._sig = sig;
   const near = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
   setTimeout(() => { if (S.view !== "thread" || !$("#msgs")) return; const e2 = $("#msgs"); e2.innerHTML = msgsHtml().replace(/class="b /g, (s, i, all) => s); if (!first) $$(".b", e2).forEach(b => { if (old.has(b.dataset.m)) b.style.animation = "none"; });
@@ -431,7 +473,7 @@ async function readMsg(id) {
   if (S.busy) return; S.busy = true;
   try {
     const d = await rpc("mi_open", { p_msg: id }); S.off = new Date(d.now).getTime() - Date.now();
-    let blob = null; if (d.path) { const r = await sb.storage.from("miccia").download(d.path); if (r.error) throw new Error("Non riesco a scaricare l'allegato: forse è già esploso"); blob = r.data; }
+    let blob = null; if (d.path) { const r = await sb.storage.from("miccia").download(d.path); if (r.error) throw new Error("Non riesco a scaricare l'allegato: forse è già stato cancellato"); blob = r.data; }
     await showVault(d, blob); loadThread().catch(() => {});
   } catch (e) { fail(e); loadThread().catch(() => {}); }
   S.busy = false;
@@ -441,11 +483,11 @@ async function showVault(d, blob) {
   if (d.kind === "text") inner = esc(d.body);
   else if (d.kind === "photo") inner = `<canvas id="vc"></canvas>`;
   else if (d.kind === "video") { const u = URL.createObjectURL(blob); V.urls.push(u); inner = `<video id="vv" src="${u}" playsinline webkit-playsinline loop disablepictureinpicture disableremoteplayback controlslist="nodownload noplaybackrate"></video>`; }
-  else if (d.kind === "audio") { cls = "vaudio"; inner = `<div class="aud"><button class="pp" id="vpp" type="button" aria-label="Ascolta">▶</button><b id="vat">${mmss(d.meta.secs || 0)}</b><span class="small muted">Vocale · si ascolta finché la miccia brucia</span></div>`; }
-  else { cls = "vaudio"; inner = `<div class="aud"><div style="font-size:3.4rem">📎</div><b style="word-break:break-all">${esc(d.meta.name || "File")}</b><span class="small muted">${kb(d.meta.size || blob.size)}</span><button class="btn btn-pri" id="vdl" type="button">Scarica</button><span class="tiny muted">Un file scaricato resta sul telefono: qui esplode solo la copia sui nostri server.</span></div>`; }
+  else if (d.kind === "audio") { cls = "vaudio"; inner = `<div class="aud"><button class="pp" id="vpp" type="button" aria-label="Ascolta">▶</button><b id="vat">${mmss(d.meta.secs || 0)}</b><span class="small muted">Vocale · si ascolta finché il tempo non scade</span></div>`; }
+  else { cls = "vaudio"; inner = `<div class="aud"><div style="font-size:3.4rem">📎</div><b style="word-break:break-all">${esc(d.meta.name || "File")}</b><span class="small muted">${kb(d.meta.size || blob.size)}</span><button class="btn btn-pri" id="vdl" type="button">Scarica</button><span class="tiny muted">Un documento scaricato resta sul tuo dispositivo: qui si cancella solo la copia sui nostri server.</span></div>`; }
   v.innerHTML = `<div class="vtop"><button class="iconbtn" data-act="vclose" aria-label="Chiudi">${I.x}</button><div class="vfuse"><i id="vf"></i></div><b class="vt" id="vt">60</b></div>
     <div class="vstage ${cls}" id="vs"><div class="vcontent" id="vcn"${d.kind === "text" ? " data-ni" : ""}>${inner}</div><div class="vslice"></div><div class="vmark" data-ni>${watermark()}</div><div class="vlock">🔒</div><div class="vhint">Tieni premuto per ${d.kind === "video" ? "guardare" : "leggere"}</div></div>
-    <div class="vbot"><button class="btn btn-block" data-act="vburn">💥 Fai esplodere adesso</button></div>`;
+    <div class="vbot"><button class="btn btn-block" data-act="vburn">🗑️ Cancella adesso</button></div>`;
   v.hidden = false; vaultTick();
   const st = $("#vs");
   if (d.kind === "photo") { const img = await (window.createImageBitmap ? createImageBitmap(blob) : new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(blob); })); const c = $("#vc"); if (c) { const k = Math.min(1, 1600 / Math.max(img.width, img.height)); c.width = img.width * k; c.height = img.height * k; c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); } }
@@ -467,11 +509,11 @@ async function burnNow(msg) { if (!V.open) return; const id = V.id; explodeVault
 /* difese contro le catture */
 const veil = on => { document.body.classList.toggle("veil", on); if (on && V.hold) V.hold(false); };
 let hiddenAt = 0;
-document.addEventListener("visibilitychange", () => { if (document.hidden) { hiddenAt = Date.now(); veil(true); closeVault(); } else { veil(false); if (S.me && S.me.access && Dev.hasLock() && !S.locked && hiddenAt && Date.now() - hiddenAt > 30000) { S.locked = true; closeSheet(); render(); unlock(true); } else tick(); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { hiddenAt = Date.now(); if (S.me && S.me.access) sb.rpc("mi_away").then(() => {}, () => {}); veil(true); closeVault(); } else { veil(false); if (S.me && S.me.access && Dev.hasLock() && !S.locked && hiddenAt && Date.now() - hiddenAt > 30000) { S.locked = true; closeSheet(); render(); unlock(true); } else tick(); } });
 addEventListener("blur", () => veil(true)); addEventListener("focus", () => veil(false)); addEventListener("pagehide", () => closeVault()); addEventListener("beforeprint", () => closeVault());
 const capKey = e => e.key === "PrintScreen" || e.code === "PrintScreen" || ((e.metaKey || e.ctrlKey) && e.shiftKey && /^[sS345]$/.test(e.key)) || ((e.metaKey || e.ctrlKey) && /^[pP]$/.test(e.key));
-addEventListener("keydown", e => { if (V.open && capKey(e)) { e.preventDefault(); burnNow("Tentativo di cattura: messaggio distrutto"); } });
-addEventListener("keyup", e => { if (V.open && capKey(e)) burnNow("Tentativo di cattura: messaggio distrutto"); try { if (e.key === "PrintScreen" && navigator.clipboard) navigator.clipboard.writeText("").catch(() => {}); } catch (x) { /* non permesso */ } });
+addEventListener("keydown", e => { if (V.open && capKey(e)) { e.preventDefault(); burnNow("Tentativo di cattura: messaggio cancellato"); } });
+addEventListener("keyup", e => { if (V.open && capKey(e)) burnNow("Tentativo di cattura: messaggio cancellato"); try { if (e.key === "PrintScreen" && navigator.clipboard) navigator.clipboard.writeText("").catch(() => {}); } catch (x) { /* non permesso */ } });
 for (const ev of ["contextmenu", "dragstart", "copy", "cut"]) document.addEventListener(ev, e => { if (V.open || !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault(); });
 
 /* ===== invio ===== */
@@ -523,10 +565,10 @@ function stopRec(send) {
 const OKBTN = `<button class="btn btn-pri btn-block" style="margin-top:14px" data-act="sheetx">Ho capito</button>`;
 const PRIVACY = `<div class="legal"><h2>Informativa sulla privacy (GDPR)</h2><p class="tiny muted">Regolamento (UE) 2016/679 · aggiornata al 28 novembre 2026</p>
   <h3>Titolare del trattamento</h3><p>Myvikon S.r.l., P.IVA 02530810999, Via XX Settembre 3/5, 16121 Genova. Email: info@sunmex.site · PEC: myvikon@pec.it.</p>
-  <h3>Quali dati trattiamo</h3><p>Email, nome scelto, password (conservata cifrata), data di iscrizione e ultimo accesso, accettazione di questa informativa. Per chi paga: i dati di fatturazione che inserisci (nome, indirizzo, eventuale codice fiscale o partita IVA), data, importo, valuta e codice del pagamento (mai i dati della carta, che restano a Stripe). I messaggi e gli allegati restano sui server solo fino all'esplosione: un minuto dopo l'apertura, oppure 7 giorni se nessuno li apre. Poi sono cancellati e non recuperabili.</p>
+  <h3>Quali dati trattiamo</h3><p>Email, nome scelto, foto o logo del profilo se lo carichi, tipo di account (attività o cliente), i collegamenti tra attività e clienti, per le attività partita IVA, settore e città, le persone che hai bloccato, le segnalazioni che fai, password (conservata cifrata), data di iscrizione e ultimo accesso, accettazione di questa informativa. Per chi paga: i dati di fatturazione che inserisci (nome, indirizzo, eventuale codice fiscale o partita IVA), data, importo, valuta e codice del pagamento (mai i dati della carta, che restano a Stripe). I messaggi e gli allegati restano sui server solo fino alla cancellazione: un minuto dopo l'apertura, oppure 7 giorni se nessuno li apre. Poi non sono recuperabili. Di ogni messaggio resta una ricevuta senza contenuto (chi l'ha mandato, il tipo, quando è stato mandato, aperto e cancellato), visibile solo ai due interessati.</p>
   <h3>Perché e su quale base</h3><p>Per fornirti il servizio di messaggistica e gestire il pagamento (esecuzione del contratto, art. 6.1.b), per la sicurezza del servizio (legittimo interesse, art. 6.1.f) e per gli obblighi fiscali legati al pagamento (obbligo di legge, art. 6.1.c). Nessuna pubblicità, nessuna profilazione, nessuna cessione a terzi.</p>
-  <h3>Chi può vederli</h3><p>Gli altri iscritti vedono solo il tuo nome, mai la tua email. L'assistenza vede nome, email, date e stato del pagamento, non il contenuto dei messaggi. Fornitori che trattano i dati per nostro conto: Supabase (database e archivio), GitHub Pages (pubblicazione del sito), Stripe Payments Europe Ltd. (pagamenti), Fatture in Cloud di TeamSystem S.p.A. (emissione e invio della fattura). Alcuni di questi fornitori possono trattare dati anche fuori dall'Unione Europea con le garanzie previste dal GDPR (clausole contrattuali standard).</p>
-  <h3>Per quanto tempo</h3><p>I dati dell'account finché non lo elimini; i dati del pagamento per il tempo richiesto dalla legge fiscale (10 anni); i messaggi come indicato sopra.</p>
+  <h3>Chi può vederli</h3><p>Ti vedono solo le attività o i clienti a cui sei collegato, e solo nome, foto e (per le attività) settore e città: mai la tua email. Chi apre il link di invito di un'attività ne vede nome, settore, città e logo. L'assistenza vede nome, email, date e stato del pagamento, non il contenuto dei messaggi. Fornitori che trattano i dati per nostro conto: Supabase (database e archivio), GitHub Pages (pubblicazione del sito), Stripe Payments Europe Ltd. (pagamenti), Fatture in Cloud di TeamSystem S.p.A. (emissione e invio della fattura). Alcuni di questi fornitori possono trattare dati anche fuori dall'Unione Europea con le garanzie previste dal GDPR (clausole contrattuali standard).</p>
+  <h3>Per quanto tempo</h3><p>I dati dell'account e i collegamenti finché non li elimini; le ricevute per 12 mesi; le segnalazioni per il tempo necessario a gestirle; i dati del pagamento per il tempo richiesto dalla legge fiscale (10 anni); i messaggi come indicato sopra.</p>
   <h3>I tuoi diritti</h3><p>Puoi accedere ai tuoi dati, correggerli, cancellarli, limitarne o opporti al trattamento e chiederne la portabilità. Nome e cancellazione dell'account si gestiscono dal Profilo; per il resto scrivi a info@sunmex.site. Puoi presentare reclamo al Garante per la protezione dei dati personali (www.garanteprivacy.it).</p>
   <h3>Età</h3><p>Il servizio è riservato a chi ha compiuto 18 anni.</p>${OKBTN}</div>`;
 const COOKIE = `<div class="legal"><h2>Cookie policy</h2>
@@ -536,21 +578,38 @@ const COOKIE = `<div class="legal"><h2>Cookie policy</h2>
   <h3>Come cancellarli</h3><p>Dalle impostazioni del browser puoi cancellare i dati del sito in qualsiasi momento: dovrai solo accedere di nuovo.</p>${OKBTN}</div>`;
 const TERMS = `<div class="legal"><h2>Condizioni d'uso e di vendita</h2>
   <h3>Chi vende</h3><p>Myvikon S.r.l., P.IVA 02530810999, Via XX Settembre 3/5, 16121 Genova · info@sunmex.site · PEC myvikon@pec.it.</p>
-  <h3>Il servizio</h3><p>SunMex è un servizio digitale di messaggistica in cui ogni messaggio viene cancellato un minuto dopo l'apertura. È riservato ai maggiorenni.</p>
-  <h3>Prezzo e pagamento</h3><p>In Europa l'accesso costa 12 € + IVA 22% (14,64 € in totale); fuori dall'Europa costa 18 $ senza IVA. Si paga una sola volta con carta tramite Stripe e dopo il pagamento ricevi la fattura per email. Non ci sono abbonamenti né rinnovi. L'accesso si attiva subito dopo il pagamento e resta valido finché il servizio è attivo e l'account non viene eliminato.</p>
+  <h3>Il servizio</h3><p>SunMex è un servizio digitale per scambiare messaggi e documenti tra un'attività e i propri clienti: ogni messaggio viene cancellato un minuto dopo l'apertura e resta solo una ricevuta senza contenuto. L'attività si iscrive e invita i clienti con il proprio link; i clienti si iscrivono gratis. È riservato ai maggiorenni. L'attività resta titolare dei dati dei propri clienti che decide di scaricare e conservare, e ne risponde.</p>
+  <h3>Prezzo e pagamento</h3><p>Per i clienti il servizio è gratuito. Per l'attività, in Europa l'accesso costa 14,64 € IVA inclusa (12 € + IVA 22%); fuori dall'Europa costa 18 $ senza IVA. Si paga una sola volta con carta tramite Stripe e dopo il pagamento ricevi la fattura per email. Non ci sono abbonamenti né rinnovi. L'accesso si attiva subito dopo il pagamento e resta valido finché il servizio è attivo e l'account non viene eliminato.</p>
   <h3>Recesso</h3><p>Trattandosi di un servizio digitale attivato subito su tua richiesta espressa, con l'attivazione perdi il diritto di recesso previsto per gli acquisti a distanza (art. 59 del Codice del consumo). Se il pagamento è andato a buon fine ma l'accesso non si attiva, scrivi all'assistenza: lo attiviamo o ti rimborsiamo.</p>
-  <h3>Regole d'uso</h3><p>Niente minacce, molestie, materiale illecito, spam o usi contrari alla legge. L'assistenza può sospendere o eliminare gli account che violano queste regole, senza rimborso.</p>
+  <h3>Regole d'uso</h3><p>Niente minacce, molestie, materiale illecito, pubblicità non richiesta o usi contrari alla legge. Chiunque può segnalare un abuso dalla conversazione. L'assistenza può sospendere o eliminare gli account che violano queste regole, senza rimborso, e collaborare con le autorità quando la legge lo richiede. Le attività dichiarano dati veri: la spunta «verificata» indica che abbiamo controllato ragione sociale e partita IVA.</p>
   <h3>Limiti del servizio</h3><p>Lo schermo protetto riduce il rischio che un messaggio venga catturato, ma nessuna app web può impedire una foto fatta con un altro dispositivo: non garantiamo che un contenuto non possa essere copiato da chi lo riceve. I file scaricati dal destinatario restano sul suo dispositivo. Il servizio è fornito senza garanzia di disponibilità continua.</p>
   <h3>Legge e foro</h3><p>Si applica la legge italiana. Per i consumatori è competente il giudice del luogo di residenza; puoi usare anche la piattaforma europea di risoluzione online delle controversie.</p>${OKBTN}</div>`;
 
 /* ===== azioni ===== */
 const authBusy = (el, on) => { el.disabled = on; };
 const ACT = {
-  amode: el => { S.auth = el.dataset.v; S.sent = ""; S.land = false; render(); scrollTo(0, 0); },
+  amode: el => { S.auth = el.dataset.v; if (el.dataset.k) S.skind = el.dataset.k; S.sent = ""; S.land = false; render(); scrollTo(0, 0); },
   privacy: () => sheet(EN ? EN.PRIVACY : PRIVACY), cookie: () => sheet(EN ? EN.COOKIE : COOKIE), terms: () => sheet(EN ? EN.TERMS : TERMS),
   lang: () => { LS.set("mi_lang", EN ? "it" : "en"); location.reload(); }, sheetx: () => closeSheet(),
   home: () => { S.land = true; S.sent = ""; render(); },
   unlock: () => unlock(false), onb: () => onboarding(),
+  tmenu: () => { const o = S.other, n = esc(o.name); sheet(`<h2 style="margin-bottom:14px">${n}</h2>
+      ${o.my_client ? `<button class="btn btn-block" style="margin-bottom:10px" data-act="unlink" data-id="${o.id}">Togli dai tuoi clienti</button>` : o.kind === "attivita" && !isBiz() ? `<button class="btn btn-block" style="margin-bottom:10px" data-act="unlink" data-id="${o.id}">Scollegati da questa attività</button>` : ""}
+      <button class="btn btn-block" style="margin-bottom:10px" data-act="report" data-id="${o.id}">⚠️ Segnala all'assistenza</button>
+      <button class="btn btn-bad btn-block" data-act="block" data-id="${o.id}">🚫 Blocca ${n}</button><p class="tiny muted" style="margin:12px 0 0;text-align:center">Bloccando, non potrà più scriverti, non vi vedrete più nelle liste e i messaggi non ancora aperti tra voi si cancellano subito. Puoi sbloccarlo dal Profilo.</p><button class="btn btn-block" style="margin-top:12px" data-act="sheetx">Annulla</button>`); },
+  unlink: async el => { const n = S.other ? S.other.name : ""; if (!await ask({ title: isBiz() ? `Togliere ${n} dai tuoi clienti?` : `Scollegarti da ${n}?`, text: "Non potrete più scrivervi finché non userete di nuovo l'invito. I messaggi già mandati restano fino alla loro cancellazione.", okText: "Conferma" })) return; await rpc("mi_unlink", { p_other: el.dataset.id }); toast("Collegamento tolto"); go("chats"); },
+  report: async el => { closeSheet(); const r = await ask({ title: "Segnala all'assistenza", text: "Scrivi in breve cosa è successo (senza dati sensibili). L'assistenza non vede i messaggi.", input: true, value: "", okText: "Segnala" }); if (r === null) return; await rpc("mi_report", { p_other: el.dataset.id, p_reason: r || "Segnalazione" }); toast("Segnalazione inviata: grazie"); },
+  ishare: async () => { const u = inviteUrl(), t = `${S.me.name} ti invita su SunMex per scambiare documenti e messaggi protetti: ${u}`; try { if (navigator.share) { await navigator.share({ title: "SunMex", text: t, url: u }); return; } } catch (e) { if (e && e.name === "AbortError") return; } ACT.icopy(); },
+  icopy: async () => { try { await navigator.clipboard.writeText(inviteUrl()); toast("Link copiato"); } catch (e) { toast("Copia il link qui sopra tenendolo premuto", 1); } },
+  join: async () => { const c = $("#jcode").value.trim(); if (c.length < 6) return toast("Scrivi il codice dell'attività", 1); const r = await rpc("mi_join", { p_code: c }); toast(`Collegato a ${r.name}`); $("#jcode").value = ""; await loadPeople(); },
+  bizsave: async () => { await rpc("mi_biz_save", { p: { piva: $("#bpiva").value, categoria: $("#bcat").value, citta: $("#bcit").value } }); await loadMe(); render(); toast("Dati dell'attività salvati"); },
+  skind: el => { S.skind = el.dataset.v; render(); },
+  block: async el => { const n = S.other ? S.other.name : ""; closeSheet(); await rpc("mi_block", { p_other: el.dataset.id, p_on: true }); toast(`${n} è bloccato`); go("chats"); },
+  unblock: async el => { await rpc("mi_block", { p_other: el.dataset.id, p_on: false }); toast("Sbloccato"); await loadBlocked(); },
+  pfoto: () => $("#favatar").click(),
+  pfotox: async () => { await rpc("mi_profile", { p: { avatar: null } }); await sb.storage.from("sunmex-foto").remove([`a/${S.me.id}.jpg`]).catch(() => {}); S.me.avatar = null; render(); toast("Foto tolta"); },
+  dtest: async el => { el.disabled = true; toast("Tra 8 secondi arriva un avviso di prova: esci dall'app per vederlo"); try { const r = await api("prova", { secs: 8 }); const okN = r.invii.filter(x => x.ok).length;
+      toast(okN ? `Avviso consegnato al servizio di notifiche (${okN} dispositivo${okN > 1 ? "i" : ""}). Se non l'hai visto, controlla le notifiche e la modalità Full immersion del telefono.` : `Il servizio di notifiche ha rifiutato l'avviso (codice ${r.invii.map(x => x.status).join(", ")}): spegni e riattiva le notifiche qui sopra.`, !okN); } catch (e) { fail(e); } el.disabled = false; },
   eye: el => { const i = el.previousElementSibling, show = i.type === "password"; i.type = show ? "text" : "password"; el.classList.toggle("on", show); i.focus(); },
   chpass: async el => { const i = $("#cp"), p = i.value; if (p.length < 8) return toast("La password deve avere almeno 8 caratteri", 1); el.disabled = true; const { error } = await sb.auth.updateUser({ password: p }); el.disabled = false; if (error) return fail(error); i.value = ""; i.type = "password"; toast("Password cambiata"); },
   dinstall: async () => { if (!Dev.evt) return; Dev.evt.prompt(); await Dev.evt.userChoice.catch(() => {}); Dev.evt = null; refreshDev(); },
@@ -571,6 +630,9 @@ const ACT = {
       sheet(`<h2>Collegamenti</h2><ul class="how" style="list-style:none;padding:0;margin:12px 0">${li(r.stripe, "Stripe: lettura dei pagamenti", r.stripe_err)}${li(r.fic, "Fatture in Cloud: accesso", r.fic_err)}${r.fic ? li(r.iva22, "Aliquota IVA 22%", "Su Fatture in Cloud non trovo l'aliquota 22%") + li(r.iva0, "Aliquota 0% non soggetta (N2.1) per le vendite fuori Europa", "Va creata in Fatture in Cloud → Impostazioni → Aliquote IVA, altrimenti le fatture in dollari non partono") + li(r.conto, "Conto di saldo", "Non blocca: la fattura parte lo stesso ma su Fatture in Cloud risulta «da incassare». Per segnarla pagata crea un conto di saldo (es. «Stripe») in Impostazioni → Conti di saldo") : ""}</ul>${OKBTN}`); } catch (e) { fail(e); } el.disabled = false; },
   ainv: async el => { const u = S.admin.users.find(x => x.id === el.dataset.id); if (!await ask({ title: `Mandare l'invito a ${u.name}?`, text: `Arriverà a <b>${esc(u.email)}</b> con il link per scegliere la password, entrare e installare l'app.`, okText: "Manda" })) return;
     const r = await api("invita", { id: u.id }); toast(r.tipo === "invito" ? "Invito inviato" : "Aveva già attivato l'account: gli è partita la mail per la nuova password"); },
+  aver: async el => { const u = S.admin.users.find(x => x.id === el.dataset.id); if (!u.verified && !await ask({ title: `Verificare ${u.name}?`, text: `Conferma di aver controllato ragione sociale e partita IVA${u.biz && u.biz.piva ? ` (<b>${esc(u.biz.piva)}</b>)` : " (non ancora inserita)"}. I clienti vedranno la spunta ✓.`, okText: "Verifica" })) return;
+    await rpc("mi_admin_save", { p_id: u.id, p: { verified: !u.verified } }); toast(u.verified ? "Verifica tolta" : "Attività verificata"); await loadAdmin(); },
+  arepdone: async el => { await rpc("mi_admin_report_done", { p_id: +el.dataset.id }); toast("Segnalazione archiviata"); await loadAdmin(); },
   afat: async el => { el.disabled = true; try { const r = await api("fattura", { id: el.dataset.id }); toast(r.gia ? "La fattura c'era già" : "Fattura " + (r.numero || "") + " creata" + (r.email ? " e inviata" : "")); } catch (e) { fail(e); } await loadAdmin(); },
   afree: async el => { const u = S.admin.users.find(x => x.id === el.dataset.id); await rpc("mi_admin_save", { p_id: u.id, p: { free: !u.free } }); toast(u.free ? "Accesso gratuito tolto" : "Accesso gratuito attivato"); await loadAdmin(); },
   login: async el => { const u = $("#se").value.trim(), p = $("#sp").value; if (!u || !p) return toast("Scrivi email e password", 1); authBusy(el, true);
@@ -578,7 +640,7 @@ const ACT = {
     try { await loadMe(); } catch (e) { authBusy(el, false); return fail(e); } S.view = "chats"; render(); if (S.me && !S.me.blocked && S.me.access) { loadChats().catch(() => {}); maybeOnboard(); } },
   signup: async el => { const n = $("#sn").value.trim(), e = $("#se").value.trim().toLowerCase(), p = $("#sp").value;
     if (n.length < 2) return toast("Scrivi il tuo nome", 1); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return toast("Email non valida", 1); if (p.length < 8) return toast("La password deve avere almeno 8 caratteri", 1); if (!$("#spr").checked) return toast("Per iscriverti accetta l'informativa sulla privacy", 1);
-    authBusy(el, true); const { data, error } = await sb.auth.signUp({ email: e, password: p, options: { data: { name: n, privacy: true, app: "miccia", region: S.region, lang: LANG }, emailRedirectTo: location.origin + "/" } }); authBusy(el, false);
+    authBusy(el, true); const { data, error } = await sb.auth.signUp({ email: e, password: p, options: { data: { name: n, privacy: true, app: "miccia", region: S.region, lang: LANG, kind: S.inviteBiz ? "cliente" : S.skind, ...(S.invite ? { invite: S.invite } : {}) }, emailRedirectTo: location.origin + "/" } }); authBusy(el, false);
     if (error) return fail(error); if (data.user && data.user.identities && data.user.identities.length === 0) return toast("Questa email è già registrata: accedi", 1);
     if (data.session) { await loadMe(); S.view = "chats"; render(); if (S.me && S.me.access) loadChats().catch(() => {}); return; }
     S.sent = `Ti abbiamo mandato un link a <b>${esc(e)}</b>. Aprilo per attivare l'account, poi torna qui ed entra. Se non lo trovi guarda nello spam.`; render(); },
@@ -601,7 +663,7 @@ const ACT = {
   unsend: async el => { if (!await ask({ title: "Ritirare il messaggio?", text: "Non è ancora stato aperto: sparirà senza che nessuno lo legga.", okText: "Ritira" })) return; await rpc("mi_burn", { p_msg: el.dataset.id }); await loadThread(); api("pulisci").catch(() => {}); },
   vclose: () => closeVault(), vburn: () => burnNow(),
   send: () => sendText(),
-  attach: () => sheet(`<h2 style="margin-bottom:14px">Cosa vuoi mandare?</h2><div class="opts"><button data-act="pick" data-v="fmedia"><b>🖼️</b>Foto o video</button><button data-act="pick" data-v="fcam"><b>📷</b>Scatta</button><button data-act="pick" data-v="ffile"><b>📎</b>File</button></div><p class="tiny muted" style="margin:14px 0 0;text-align:center">Fino a 25 MB. Esplode un minuto dopo l'apertura.</p>`),
+  attach: () => sheet(`<h2 style="margin-bottom:14px">Cosa vuoi mandare?</h2><div class="opts"><button data-act="pick" data-v="fmedia"><b>🖼️</b>Foto o video</button><button data-act="pick" data-v="fcam"><b>📷</b>Scatta</button><button data-act="pick" data-v="ffile"><b>📎</b>Documento</button></div><p class="tiny muted" style="margin:14px 0 0;text-align:center">Fino a 25 MB. Si cancella un minuto dopo l'apertura.</p>`),
   pick: el => $("#" + el.dataset.v).click(),
   rec: () => startRec(), reccancel: () => stopRec(false), recsend: () => stopRec(true),
   psave: async () => { const n = $("#pn").value.trim(); await rpc("mi_profile", { p: { name: n, hue: +$("#ph").value } }); S.me.name = n; S.me.hue = +$("#ph").value; toast("Salvato"); },
@@ -619,9 +681,20 @@ let qT; document.addEventListener("input", e => {
   const t = e.target; if (t.id === "tx") fitTx();
   if (t.id === "pq") { S.q = t.value; clearTimeout(qT); qT = setTimeout(() => loadPeople().catch(fail), 220); }
   if (t.id === "aq") { S.aq = t.value; put($("#alist"), adminHtml()); }
-  if (t.id === "ph" || t.id === "pn") { const a = $("#pav"); if (a) a.innerHTML = avatar({ name: $("#pn").value, hue: +$("#ph").value, is_help: S.me.is_help }, "lg"); }
+  if (t.id === "ph" || t.id === "pn") { const a = $("#pav"); if (a) a.innerHTML = avatar({ id: S.me.id, avatar: S.me.avatar, name: $("#pn").value, hue: +$("#ph").value, is_help: S.me.is_help }, "lg"); }
 });
-document.addEventListener("change", e => { const t = e.target; if (t.id === "fmedia" || t.id === "fcam") picked(t, false); if (t.id === "ffile") picked(t, true); });
+document.addEventListener("change", e => { const t = e.target; if (t.id === "fmedia" || t.id === "fcam") picked(t, false); if (t.id === "ffile") picked(t, true);
+  if (t.id === "favatar") setPhoto(t).catch(fail);
+  if (t.id === "pvis") rpc("mi_profile", { p: { visible: t.checked } }).then(() => { S.me.visible = t.checked; render(); toast(t.checked ? "Ora tutti possono trovarti" : "Sei nascosto: ti scrive solo chi ha già una conversazione con te"); }, e2 => { t.checked = !t.checked; fail(e2); }); });
+/* foto del profilo: si ritaglia quadrata a 256 px e si carica al posto di quella vecchia */
+async function setPhoto(input) {
+  const f = input.files && input.files[0]; input.value = ""; if (!f) return; if (!f.type.startsWith("image/")) return toast("Scegli un'immagine", 1);
+  toast("Carico la foto…"); const img = await createImageBitmap(f), side = Math.min(img.width, img.height), c = document.createElement("canvas"); c.width = c.height = 256;
+  c.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85)); if (!blob) throw new Error("Non riesco a leggere questa immagine");
+  const up = await sb.storage.from("sunmex-foto").upload(`a/${S.me.id}.jpg`, blob, { contentType: "image/jpeg", upsert: true, cacheControl: "60" }); if (up.error) throw up.error;
+  const v = String(Date.now()); await rpc("mi_profile", { p: { avatar: v } }); S.me.avatar = v; render(); toast("Foto aggiornata");
+}
 
 /* ===== avvio ===== */
 sb.auth.onAuthStateChange((ev) => {
@@ -636,10 +709,27 @@ sb.auth.onAuthStateChange((ev) => {
   try { await loadMe(); } catch (e) { /* senza rete si vede comunque l'accesso */ }
   S.booting = false; if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   render(); if (linkErr) toast(errMsg(linkErr.replace(/\+/g, " ")), 1);
-  const q = new URLSearchParams(location.search), cs = q.get("pagato");
+  const q = new URLSearchParams(location.search), cs = q.get("pagato"), inv = (q.get("a") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+  if (inv) await openInvite(inv);
   if (cs) { history.replaceState(null, "", location.pathname); if (S.me && !S.me.access) await checkPaid(cs); else if (!S.me) { S.land = false; render(); toast("Pagamento fatto? Accedi e tocca «Ho già pagato»"); } }
   if (S.me && S.me.access && Dev.hasLock()) { S.locked = true; render(); unlock(true); }
   else if (S.me && !S.me.blocked && S.me.access && !S.recovery) loadChats().catch(() => {});
-  maybeOnboard();
+  maybeOnboard(); pushSync();
 })();
+/* link di invito di un'attività (?a=CODICE): chi non ha l'account si iscrive come cliente, chi ce l'ha si collega */
+async function openInvite(code) {
+  history.replaceState(null, "", location.pathname);
+  let b = null; try { const r = await sb.rpc("mi_biz_public", { p_code: code }); b = r.data; } catch (e) { /* senza rete niente invito */ }
+  if (!b) return toast("Il link di invito non è valido o l'attività non è più attiva", 1);
+  if (!S.me) { S.invite = code; S.inviteBiz = b; S.skind = "cliente"; S.land = false; S.auth = "signup"; render(); return; }
+  if (!S.me.access || S.me.id === b.id) return;
+  if (await ask({ title: `Collegarti a ${b.name}?`, text: "Potrete scambiarvi messaggi e documenti protetti.", okText: "Collegati" })) { try { await rpc("mi_join", { p_code: code }); toast(`Collegato a ${b.name}`); loadChats().catch(() => {}); } catch (e) { fail(e); } }
+}
+/* a ogni apertura: se le notifiche erano attive, si controlla che l'iscrizione del telefono sia ancora quella giusta (iOS a volte la cambia) */
+async function pushSync() {
+  try { if (!S.me || !S.me.access || !Dev.canPush() || Notification.permission !== "granted" || !Dev.hasPush()) return;
+    const reg = await navigator.serviceWorker.ready, key = (await api("vapid")).key; let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(key) });
+    await rpc("mi_push_save", { p_endpoint: sub.endpoint }); } catch (e) { /* si riprova alla prossima apertura */ }
+}
 function maybeOnboard() { if (Dev.need() && !S.me.is_admin && !S.locked && !SS.get("mi_onb")) setTimeout(() => { if (Dev.need() && $("#modal").hidden && !V.open && !SS.get("mi_onb")) onboarding(); }, 1800); }   // a ogni apertura, finché l'app non è installata con le notifiche attive
