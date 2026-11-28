@@ -270,17 +270,32 @@ async function pushOn() {
   await rpc("mi_push_save", { p_endpoint: sub.endpoint }); LS.set("mi_push", S.me.id);
 }
 async function pushOff() { try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) { await rpc("mi_push_off", { p_endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } } catch (e) { /* già spente */ } LS.set("mi_push", null); }
-const devRows = () => {
+const devRows = short => {
   const row = (ic, t, sub, btn) => `<div class="drow"><span class="dic">${ic}</span><div class="grow"><b>${t}</b><div class="small muted">${sub}</div></div>${btn}</div>`, done = `<span class="tag g">✓ attivo</span>`;
   return row("📲", "Installa l'app", Dev.installed() ? "SunMex è installata su questo dispositivo." : Dev.ios() ? "In Safari tocca Condividi <b>⬆︎</b> e poi «Aggiungi alla schermata Home»." : Dev.evt ? "Aggiungila alla schermata Home: si apre come una vera app." : "Apri il menu del browser (⋮) e scegli «Installa app» o «Aggiungi a schermata Home».", Dev.installed() ? done : Dev.evt ? `<button class="btn btn-sm btn-pri" data-act="dinstall">Installa</button>` : "")
-    + row("🔐", "Face ID o impronta", Dev.hasLock() ? "L'app si apre solo con il tuo volto o la tua impronta." : "Blocca l'app: per aprirla servirà il tuo volto o la tua impronta.", Dev.hasLock() ? `<button class="btn btn-sm" data-act="dbio" data-v="0">Togli</button>` : `<button class="btn btn-sm btn-pri" data-act="dbio" data-v="1">Attiva</button>`)
+    + (short ? "" : row("🔐", "Face ID o impronta", Dev.hasLock() ? "L'app si apre solo con il tuo volto o la tua impronta." : "Blocca l'app: per aprirla servirà il tuo volto o la tua impronta.", Dev.hasLock() ? `<button class="btn btn-sm" data-act="dbio" data-v="0">Togli</button>` : `<button class="btn btn-sm btn-pri" data-act="dbio" data-v="1">Attiva</button>`))
     + row("🔔", "Notifiche", Dev.hasPush() ? "Ricevi un avviso quando arriva un messaggio, anche ad app chiusa." : "Ricevi un avviso quando arriva un messaggio (mai il contenuto).", Dev.hasPush() ? `<button class="btn btn-sm" data-act="dtest">Prova</button> <button class="btn btn-sm" data-act="dpush" data-v="0">Spegni</button>` : `<button class="btn btn-sm btn-pri" data-act="dpush" data-v="1">Attiva</button>`);
 };
 function onboarding() { sheet(`<h2>Porta SunMex sul telefono</h2><p class="muted small" style="margin:6px 0 4px">Tre passi per usarla al meglio: installala, proteggila e attiva gli avvisi.</p><div id="devbox">${devRows()}</div><button class="btn btn-block" style="margin-top:14px" data-act="sheetx">Fatto</button>`); SS.set("mi_onb", "1"); }
-const refreshDev = () => $$("#devbox").forEach(b => b.innerHTML = devRows());
+const refreshDev = () => $$("#devbox").forEach(b => b.innerHTML = devRows(b.dataset.short === "1"));
 const vLock = () => `<div class="auth" style="justify-content:center"><div class="hero"><div class="logo big"><i></i></div><h1 class="gt" style="font-size:2rem">SunMex è bloccata</h1><p class="muted">Sblocca con Face ID o impronta.</p></div>
   <div class="box" style="text-align:center"><button class="btn btn-pri btn-block" data-act="unlock">🔐 Sblocca</button><p class="small" style="margin-top:16px"><button class="lnk small" data-act="logout">Esci ed entra con la password</button></p></div></div>`;
 async function unlock(silent) { try { await bioAsk(); S.locked = false; render(); loadChats().catch(() => {}); } catch (e) { if (!silent) toast("Sblocco non riuscito: riprova", 1); } }
+
+// il service worker sceglie il testo dell'avviso (che arriva senza contenuto) in base allo stato salvato qui
+let swSt = "";
+function swState() {
+  const v = !S.me ? "" : S.me.is_admin ? "tecnico" : isBiz() && !S.me.access && !S.me.biz_ready && (S.me.biz || {}).pec ? "attesa-pec" : "";
+  if (v === swSt || !("caches" in window)) return; swSt = v;
+  caches.open("sunmex-stato").then(c => v ? c.put("/stato", new Response(v)) : c.delete("/stato")).catch(() => {});
+}
+// attività in attesa della PEC: si ricontrolla ogni 20 secondi e quando si torna nell'app
+async function pecCheck() {
+  if (document.hidden || !S.me || S.me.access || !isBiz() || S.me.biz_ready || !(S.me.biz || {}).pec) return;
+  try { await loadMe(); if (S.me.pec_ok) { render(); toast("PEC confermata: ora puoi attivare SunMex"); } } catch (e) { /* riprova al prossimo giro */ }
+}
+setInterval(pecCheck, 20000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pecCheck(); });
 
 /* ===== accesso ===== */
 function vAuth() {
@@ -326,7 +341,7 @@ const bizFields = () => { const b = S.me.biz || {}, w = S.me.region === "world";
       <label class="f"><span>Nome e cognome del titolare</span><input class="in" id="btit" maxlength="80" autocomplete="name" value="${esc(b.titolare || "")}"></label>
       <label class="f"><span>Cellulare</span><input class="in" id="bcel" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="333 123 4567" value="${esc(b.cell || "")}"></label>
       <label class="f"><span>${w ? "Partita IVA o numero fiscale dell'attività" : "Partita IVA"}</span><input class="in" id="bpiva" maxlength="20" inputmode="${w ? "text" : "numeric"}" value="${esc(b.piva || "")}" autocapitalize="characters" spellcheck="false"></label>
-      <label class="f"><span>${w ? "PEC o email dell'attività" : "PEC"} (ti mandiamo un codice per confermarla)</span><input class="in" id="bpec" type="email" inputmode="email" maxlength="120" autocapitalize="off" spellcheck="false" value="${esc(b.pec || "")}"></label>
+      <label class="f"><span>${w ? "PEC o email dell'attività" : "PEC"} ${S.me.pec_mail ? "(ti mandiamo un codice per confermarla)" : "(la controlla l'Assistenza)"}</span><input class="in" id="bpec" type="email" inputmode="email" maxlength="120" autocapitalize="off" spellcheck="false" value="${esc(b.pec || "")}"></label>
       ${w ? "" : `<label class="f"><span>Codice SDI (facoltativo, per la fattura elettronica)</span><input class="in" id="bsdi" maxlength="7" autocapitalize="characters" spellcheck="false" value="${esc(b.sdi || "")}"></label>`}
       <label class="f"><span>Settore (es. Consulenza mutui, Agenzia immobiliare)</span><input class="in" id="bcat" maxlength="60" value="${esc(b.categoria || "")}"></label>
       <label class="f"><span>Città</span><input class="in" id="bcit" maxlength="60" value="${esc(b.citta || "")}"></label>`; };
@@ -335,14 +350,20 @@ const pecBox = () => { const b = S.me.biz || {}; if (!b.pec) return ""; if (S.me
   return `<div class="pecbox"><p class="small" style="margin:0 0 10px">${S.pecSent ? `Ti abbiamo mandato un codice a <b>${esc(b.pec)}</b>: guardalo nella casella PEC.` : `La PEC <b>${esc(b.pec)}</b> non è ancora confermata: ti mandiamo un codice di 6 cifre, così siamo sicuri che sia tua.`}</p>
     ${S.pecSent ? `<label class="f"><span>Codice ricevuto sulla PEC</span><input class="in" id="pcode" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="123456"></label><button class="btn btn-pri btn-block" data-act="pecok">Conferma la PEC</button>` : ""}
     <button class="btn btn-block" style="margin-top:8px" data-act="pecsend">${S.pecSent ? "Mandami un altro codice" : "Mandami il codice sulla PEC"}</button></div>`; };
+// PEC in attesa: la conferma l'Assistenza (finché l'invio dei codici non è attivo); intanto app sul telefono e notifiche, per sapere quando si può andare avanti
+const pecWait = full => { const b = S.me.biz || {}; return `<div class="pecbox"><p style="margin:0 0 6px"><b>⏳ PEC in verifica</b></p>
+    <p class="small" style="margin:0 0 10px">L'Assistenza controlla che <b>${esc(b.pec)}</b> sia davvero della tua attività e la conferma, di solito entro un giorno lavorativo.${full ? " Finché non è confermata non puoi andare avanti." : ""}</p>
+    ${full ? `<p class="small" style="margin:0 0 4px"><b>Intanto installa SunMex sul telefono e attiva le notifiche:</b> ti arriva un avviso appena la PEC è confermata.</p><div id="devbox" data-short="1">${devRows(true)}</div>` : ""}
+    <p class="tiny muted" style="margin:10px 0 0">Domande? Scrivi a <a href="mailto:info@sunmex.site?subject=${encodeURIComponent("Conferma PEC · " + S.me.name)}">info@sunmex.site</a></p></div>`; };
 // prima del pagamento: i dati dell'attività e la PEC confermata
 function vBizSetup() {
   const me = S.me, b = me.biz || {}, saved = !!(b.titolare && b.cell && b.piva && b.pec);
   return `<div class="auth"><div class="hero"><div class="logo big"><i></i></div><h1 class="gt" style="font-size:2rem">Ciao ${esc(me.name)}!</h1><p class="muted">Prima di attivare SunMex ci servono i dati della tua attività: così i tuoi clienti sanno che dietro c'è un'attività vera.</p></div>
     <div class="box card"><div class="steps3"><span class="${saved ? "done" : "on"}">1 · Dati</span><span class="${saved ? "on" : ""}">2 · PEC</span><span>3 · Pagamento</span></div>
+      ${saved && !me.pec_mail ? pecWait(true) + `<p class="tiny muted" style="margin:16px 0 8px">I tuoi dati (puoi correggerli):</p>` : ""}
       ${bizFields()}
-      <button class="btn ${saved ? "" : "btn-pri"} btn-block" data-act="bizsave" data-pec="1">${saved ? "Salva le modifiche" : "Salva e mandami il codice sulla PEC"}</button>
-      ${saved ? pecBox() : ""}
+      <button class="btn ${saved ? "" : "btn-pri"} btn-block" data-act="bizsave" data-pec="1">${saved ? "Salva le modifiche" : me.pec_mail ? "Salva e mandami il codice sulla PEC" : "Salva e manda la PEC in verifica"}</button>
+      ${saved && me.pec_mail ? pecBox() : ""}
       <p class="tiny muted" style="margin:12px 0 0">Il titolare, il cellulare e la PEC li vede solo l'assistenza, mai i clienti. Se hai già pagato: <button type="button" class="lnk tiny" data-act="paid">controlla il pagamento</button>.</p></div>
     <p class="small muted" style="margin-top:16px;text-align:center">Accesso come ${esc(me.email)} · <button class="lnk small" data-act="logout">Esci</button></p></div>`;
 }
@@ -393,7 +414,7 @@ const bizCard = () => `<div class="card" style="margin-top:14px"><div class="row
       <p class="tiny muted" style="margin:6px 0 10px">Il nome dell'attività è quello qui sopra. Titolare, cellulare e PEC li vede solo l'assistenza; con partita IVA e ragione sociale controllate i clienti vedono la spunta ✓.</p>
       ${bizFields()}
       <button class="btn btn-pri btn-block" data-act="bizsave">Salva i dati dell'attività</button>
-      ${pecBox()}
+      ${S.me.pec_mail || S.me.pec_ok ? pecBox() : (S.me.biz || {}).pec ? pecWait(false) : ""}
       <p class="tiny muted" style="margin:12px 0 0">Il tuo link di invito è nella scheda «Clienti».</p></div>`;
 async function loadBlocked() { S.blocked = await rpc("mi_blocked_list"); const b = $("#blkbox"); if (b) b.innerHTML = blockedHtml(); }
 function vProfile() {
@@ -429,7 +450,9 @@ function adminHtml() {
   const money = [s.incasso_eur ? fmtPrice(s.incasso_eur, "eur") : "", s.incasso_usd ? fmtPrice(s.incasso_usd, "usd") : ""].filter(Boolean).join(" + ") || "0 €";
   const pay = u => u.staff ? "" : u.paid_at ? `<span class="tag g">pagato ${fmtPrice(u.paid_amount || 0, u.paid_currency)}</span>${u.invoiced ? `<span class="tag g">fattura ${esc(u.invoice_number || "")}</span>` : `<span class="tag r">fattura da fare</span>`}` : u.free ? `<span class="tag">gratuito</span>` : `<span class="tag r">non ha pagato</span>`;
   const reps = (a.reports || []).length ? `<div class="card" style="margin-bottom:14px;border-color:rgba(255,77,77,.45)"><h2>⚠️ Segnalazioni da vedere</h2>${a.reports.map(r => `<div class="frow"><b>${esc(r.who || "—")}</b> <span class="tiny muted">segnalato da ${esc(r.from || "—")} · ${fmtDT(r.at)}</span><div class="small" style="margin:4px 0">${esc(r.reason || "")}</div><div class="tiny muted" style="word-break:break-all">${esc(r.who_email || "")}</div><div class="acts" style="margin-top:6px">${r.who_id ? `<button class="btn btn-sm" data-act="open" data-id="${r.who_id}">Scrivi</button><button class="btn btn-sm" data-act="ablock" data-id="${r.who_id}">Sospendi</button>` : ""}<button class="btn btn-sm" data-act="arepdone" data-id="${r.id}">Archivia</button></div></div>`).join("")}</div>` : "";
-  return `${reps}<div id="afun">${funnelHtml()}</div><div class="stats" id="astats">${[["attivita", "Attività"], ["verificate", "Verificate"], ["clienti", "Clienti"], ["online", "In linea"], ["nuovi_7g", "Nuovi in 7 giorni"], ["paganti", "Hanno pagato"], ["gratuiti", "Gratuiti"], ["da_pagare", "Devono pagare"], ["in_attesa", "Messaggi chiusi"], ["in_fiamme", "Aperti, in cancellazione"], ["segnalazioni", "Segnalazioni"], ["bloccati", "Sospesi"]].map(([k, l], i) => `<div style="animation-delay:${i * 50}ms"><b class="gt">${s[k]}</b><span>${l}</span></div>`).join("")}</div>
+  const pw = a.users.filter(u => u.kind === "attivita" && !u.is_help && u.biz && u.biz.pec && !u.pec_ok);
+  const pecs = pw.length ? `<div class="card" style="margin-bottom:14px;border-color:rgba(255,160,40,.5)"><h2>📮 PEC da confermare (${pw.length})</h2><p class="tiny muted" style="margin:4px 0 8px">Controlla che la PEC sia dell'attività (per esempio sul registro INI-PEC o con una telefonata al titolare), poi conferma: l'attività riceve un avviso e può pagare.</p>${pw.map(u => `<div class="frow"><div class="grow"><b>${esc(u.name)}</b> <span class="tiny muted">${esc(u.email)}</span><div class="tiny">${esc([u.biz.titolare, u.biz.cell, u.biz.piva ? "P.IVA " + u.biz.piva : "", "PEC " + u.biz.pec].filter(Boolean).join(" · "))}</div></div><button class="btn btn-sm btn-pri" data-act="apec" data-id="${u.id}">Conferma PEC</button></div>`).join("")}</div>` : "";
+  return `${pecs}${reps}<div id="afun">${funnelHtml()}</div><div class="stats" id="astats">${[["attivita", "Attività"], ["verificate", "Verificate"], ["clienti", "Clienti"], ["online", "In linea"], ["nuovi_7g", "Nuovi in 7 giorni"], ["paganti", "Hanno pagato"], ["gratuiti", "Gratuiti"], ["da_pagare", "Devono pagare"], ["in_attesa", "Messaggi chiusi"], ["in_fiamme", "Aperti, in cancellazione"], ["segnalazioni", "Segnalazioni"], ["bloccati", "Sospesi"]].map(([k, l], i) => `<div style="animation-delay:${i * 50}ms"><b class="gt">${s[k]}</b><span>${l}</span></div>`).join("")}</div>
     <p class="tiny muted">Incassato: <b>${money}</b>. I messaggi non sono leggibili nemmeno da qui: vedi solo quanti ce ne sono.</p>
     <details class="faq" ${a.config.pay_link && a.config.pay_link_usd ? "" : "open"}><summary>Pagamenti ${a.config.pay_link && a.config.pay_link_usd ? "· attivi" : "· da collegare"}</summary><div style="padding:0 16px 16px">
       <label class="f"><span>Link Stripe in euro · ${fmtPrice(a.config.gross_eur, "eur")} (${fmtPrice(a.config.net_eur, "eur")} + IVA)</span><input class="in" id="apl" value="${esc(a.config.pay_link)}" placeholder="https://buy.stripe.com/…" autocomplete="off" spellcheck="false"></label>
@@ -449,7 +472,7 @@ const vAdmin = () => topBar("Tecnico") + `<div class="scroll"><div class="search
 
 /* ===== disegno e aggiornamenti ===== */
 function render() {
-  const app = $("#app");
+  const app = $("#app"); swState();
   if (!S.me || S.me.blocked || S.mfa || S.recovery) { app.innerHTML = S.land && !S.me && !S.mfa && !S.recovery && !S.sent ? vLanding() : vAuth(); return; }
   if (!S.me.access) { app.innerHTML = isBiz() && !S.me.biz_ready ? vBizSetup() : vPay(); return; }
   if (S.locked) { app.innerHTML = vLock(); return; }
@@ -640,7 +663,7 @@ const ACT = {
     if (!pivaOk(p.piva, w)) return toast(w ? "Scrivi la partita IVA o il numero fiscale dell'attività" : "Partita IVA non valida: controlla le cifre", 1);
     if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(p.pec)) return toast(w ? "Scrivi una PEC o un'email dell'attività valida" : "Scrivi un indirizzo PEC valido", 1); if (p.sdi && !/^[A-Z0-9]{7}$/i.test(p.sdi)) return toast("Il codice SDI ha 7 caratteri", 1);
     const oldPec = (S.me.biz || {}).pec; await rpc("mi_biz_save", { p }); if (oldPec !== p.pec) S.pecSent = false; await loadMe();
-    if (el.dataset.pec === "1" && !S.me.pec_ok && !S.pecSent) return ACT.pecsend(el); render(); toast(S.me.pec_ok ? "Dati dell'attività salvati" : "Dati salvati: ora conferma la PEC con il codice"); },
+    if (el.dataset.pec === "1" && S.me.pec_mail && !S.me.pec_ok && !S.pecSent) return ACT.pecsend(el); render(); toast(S.me.pec_ok ? "Dati dell'attività salvati" : S.me.pec_mail ? "Dati salvati: ora conferma la PEC con il codice" : "Dati salvati: la PEC è in verifica"); },
   pecsend: async el => { el.disabled = true; try { const r = await api("pec_codice"); S.pecSent = true; render(); toast("Codice mandato a " + r.pec); const c = $("#pcode"); if (c) { c.scrollIntoView({ block: "center", behavior: "smooth" }); c.focus({ preventScroll: true }); } } catch (e) { el.disabled = false; render(); fail(e); } },
   pecok: async () => { const c = ($("#pcode").value || "").replace(/\D/g, ""); if (c.length !== 6) return toast("Il codice ha 6 cifre", 1); await rpc("mi_pec_confirm", { p_code: c }); S.pecSent = false; await loadMe(); render(); toast(S.me.access ? "PEC confermata" : "PEC confermata: ora puoi attivare SunMex"); },
   apec: async el => { const u = S.admin.users.find(x => x.id === el.dataset.id); if (!u.pec_ok && !await ask({ title: `Confermare la PEC di ${u.name}?`, text: `Fallo solo se hai controllato che <b>${esc(u.biz.pec)}</b> sia davvero di questa attività (per esempio con il registro INI-PEC).`, okText: "Conferma" })) return;

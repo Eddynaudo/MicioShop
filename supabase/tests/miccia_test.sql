@@ -236,6 +236,15 @@ begin
   perform set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true); j := public.mi_srv_pec_code('00000000-0000-0000-0000-0000000000a9');
   perform pg_temp.come('00000000-0000-0000-0000-0000000000a9'); perform public.mi_pec_confirm(j->>'code'); j := public.mi_me();
   perform pg_temp.ok((j->>'biz_ready')::boolean and not (j->>'access')::boolean and j->>'pay_link' like 'https://%', 'nuova attività: dopo la PEC confermata compare il link di pagamento');
+  -- conferma della PEC a mano: avvisi sul telefono e notifiche attivabili prima del pagamento
+  perform pg_temp.come('00000000-0000-0000-0000-0000000000a9');
+  perform public.mi_push_save('https://web.push.apple.com/QAbc123');
+  perform pg_temp.ok(exists (select 1 from mi_push_subs where user_id = '00000000-0000-0000-0000-0000000000a9' and active), 'notifiche attivabili anche prima del pagamento');
+  perform pg_temp.errore(format('select public.mi_push_user(%L)', D), 'un''attività non può mandare avvisi agli altri iscritti');
+  perform pg_temp.ok((public.mi_me()->>'pec_mail')::boolean = false, 'invio dei codici PEC spento: la PEC la conferma il Tecnico');
+  delete from mi_push_queue;
+  perform pg_temp.come(T::text); perform public.mi_admin_pec('00000000-0000-0000-0000-0000000000a9', false); perform public.mi_admin_pec('00000000-0000-0000-0000-0000000000a9', true);
+  perform pg_temp.ok(exists (select 1 from mi_push_queue where user_id = '00000000-0000-0000-0000-0000000000a9' and sent_at is null), 'PEC confermata dal Tecnico: avviso sul telefono dell''attività');
   perform pg_temp.ok(public.mi_piva_ok('FR12345678901') and not public.mi_piva_ok('XX123') and not public.mi_piva_ok('00000000000'), 'partita IVA estera UE con prefisso accettata, formati sbagliati no');
   perform pg_temp.come(''); set local role anon;
   perform pg_temp.ok((select count(*) from mi_blocks) = 0 and (select count(*) from mi_links) = 0 and (select count(*) from mi_log) = 0 and (select count(*) from mi_reports) = 0 and (select count(*) from mi_pec_codes) = 0, 'il pubblico non legge blocchi, collegamenti, ricevute, segnalazioni');
