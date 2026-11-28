@@ -181,3 +181,4 @@ details.faq p{padding:0 16px 15px;margin:0;color:#d4cdc3;font-size:.94rem;animat
 .fsteps .st.on{background:rgba(255,122,0,.16);color:var(--o3);border-color:rgba(255,122,0,.4)}.fsteps .st.bad{background:rgba(255,77,77,.14);color:var(--bad);border-color:rgba(255,77,77,.35)}
 .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);margin-right:4px;animation:throb 1.4s infinite}
 select.in{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--o2) 50%),linear-gradient(135deg,var(--o2) 50%,transparent 50%);background-position:calc(100% - 20px) 55%,calc(100% - 14px) 55%;background-size:6px 6px;background-repeat:no-repeat;padding-right:36px}
+.drow{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #1e1e1e}.drow:first-child{border-top:0}.drow .dic{font-size:1.6rem;width:38px;text-align:center;flex:none}

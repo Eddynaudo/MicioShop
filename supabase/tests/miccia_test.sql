@@ -81,6 +81,21 @@ begin
   m3 := public.mi_send(L, 'text', 'vecchio'); update mi_messages set created_at = now() - interval '8 days' where id = m3; perform public.mi_purge();
   perform pg_temp.ok(not exists (select 1 from mi_messages where id = m3), 'mai aperto dopo 7 giorni: cancellato');
   perform pg_temp.ok((select n from mi_signals where user_id = L) > 0, 'segnale in tempo reale aggiornato');
+  -- notifiche sul telefono
+  perform pg_temp.come(L::text);
+  perform pg_temp.errore('select public.mi_push_save(''https://sito-cattivo.example/ruba'')', 'indirizzo di notifica non riconosciuto rifiutato');
+  perform public.mi_push_save('https://fcm.googleapis.com/fcm/send/abc123:def');
+  perform pg_temp.errore('select public.mi_srv_push_take()', 'la coda degli avvisi è solo del server');
+  perform pg_temp.errore('select public.mi_srv_vapid()', 'le chiavi degli avvisi sono solo del server');
+  update mi_users set last_seen = now() - interval '5 minutes' where id = L;
+  perform pg_temp.come(A::text); m3 := public.mi_send(L, 'text', 'sveglia');
+  perform pg_temp.ok(exists (select 1 from mi_push_queue where user_id = L and sent_at is null), 'nuovo messaggio a chi ha l''app chiusa: avviso in coda');
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform pg_temp.ok(public.mi_srv_push_take() = array['https://fcm.googleapis.com/fcm/send/abc123:def'], 'server: prende gli indirizzi a cui mandare l''avviso');
+  perform pg_temp.ok(not exists (select 1 from mi_push_queue where sent_at is null), 'server: coda svuotata');
+  perform public.mi_srv_push_gone(array['https://fcm.googleapis.com/fcm/send/abc123:def']);
+  perform pg_temp.ok(not exists (select 1 from mi_push_subs where active), 'server: toglie gli indirizzi non più validi');
+  perform pg_temp.come(A::text); perform public.mi_burn(m3);
   -- area Tecnico
   perform pg_temp.errore('select public.mi_admin_users()', 'un iscritto non entra nell''area Tecnico');
   perform pg_temp.errore(format('select public.mi_admin_save(%L, ''{"blocked":true}'')', L), 'un iscritto non blocca nessuno');

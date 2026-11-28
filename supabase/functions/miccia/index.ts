@@ -2,7 +2,7 @@
 // Azioni: pulisci (toglie dall'archivio i file dei messaggi esplosi), elimina_me (cancella il proprio account),
 // elimina_utente (solo Tecnico: cancella un iscritto), crea_utente (solo Tecnico: account gratuito),
 // verifica (controlla su Stripe il pagamento una tantum, attiva l'accesso e manda la fattura con Fatture in Cloud),
-// fattura (solo Tecnico: rifà una fattura non riuscita). Chi può fare cosa lo decide il database.
+// fattura (solo Tecnico: rifà una fattura non riuscita), vapid e spingi (notifiche sul telefono). Chi può fare cosa lo decide il database.
 // La chiave di Stripe (STRIPE_SECRET_KEY, meglio se limitata alla sola lettura delle Checkout Sessions) sta solo nei Secrets di Supabase.
 const URL_DB = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -55,11 +55,14 @@ async function stripe(path: string) {
   if (!r.ok) throw new Fail(r.status === 404 ? "Pagamento non trovato" : "Stripe non risponde: riprova tra poco", r.status === 404 ? 404 : 502);
   return j;
 }
-const pagata = (s: any) => s && s.mode === "payment" && s.status === "complete" && s.payment_status === "paid" && PRICE[s.currency] !== undefined && Number(s.amount_total) >= PRICE[s.currency];
+// pagata = completata e, o l'importo è quello giusto in euro o dollari, o arriva da uno dei due link del negozio (Stripe può incassare nella valuta del cliente)
+const pagata = (s: any, pr: any) => s && s.mode === "payment" && s.status === "complete" && s.payment_status === "paid" &&
+  ((PRICE[s.currency] !== undefined && Number(s.amount_total) >= PRICE[s.currency]) || (!!s.payment_link && [pr?.plink_eur, pr?.plink_usd].includes(s.payment_link)));
 async function verifica(body: any, uid: string, jwt: string) {
   const me = await rpc("mi_me", {}, jwt);
   if (me.access) return { ok: true, access: true };
   let s: any = null;
+  const pr = await rpc("mi_prices", {});
   const sid = String(body.session_id ?? "");
   if (sid) {
     if (!/^cs_[A-Za-z0-9_]{10,200}$/.test(sid)) throw new Fail("Riferimento del pagamento non valido");
@@ -68,11 +71,12 @@ async function verifica(body: any, uid: string, jwt: string) {
     if (!mine) throw new Fail("Questo pagamento appartiene a un altro account", 403);
   } else {   // «Ho già pagato»: si cerca tra i pagamenti completati con la stessa email o lo stesso account
     const l = await stripe(`/v1/checkout/sessions?status=complete&limit=20&customer_details[email]=${encodeURIComponent(me.email)}`);
-    s = (l.data ?? []).find((x: any) => pagata(x) && (!x.client_reference_id || x.client_reference_id === uid)) ?? null;
+    s = (l.data ?? []).find((x: any) => pagata(x, pr) && (!x.client_reference_id || x.client_reference_id === uid)) ?? null;
     if (!s) throw new Fail("Non trovo ancora un pagamento a tuo nome. Se hai appena pagato aspetta un minuto e riprova.", 404);
   }
-  if (!pagata(s)) throw new Fail("Il pagamento non risulta completato", 402);
-  await rpc("mi_srv_paid", { p_user: uid, p_ref: s.id, p_amount: Number(s.amount_total), p_currency: s.currency });
+  if (!pagata(s, pr)) throw new Fail("Il pagamento non risulta completato", 402);
+  const std = PRICE[s.currency] !== undefined, usd = std ? s.currency === "usd" : s.payment_link === pr?.plink_usd;   // in un'altra valuta si registra il prezzo di listino del link usato
+  await rpc("mi_srv_paid", { p_user: uid, p_ref: s.id, p_amount: std ? Number(s.amount_total) : PRICE[usd ? "usd" : "eur"], p_currency: std ? s.currency : usd ? "usd" : "eur" });
   const f = await fattura(uid).catch(() => ({ ok: false }));   // la fattura non blocca mai l'accesso: se non riesce, il Tecnico la rifà
   return { ok: true, access: true, fattura: f.ok === true };
 }
@@ -131,6 +135,35 @@ async function fattura(uid: string) {
     return { ok: false, error: (e as Error).message };
   }
 }
+// ===== notifiche sul telefono (web push senza contenuto: solo «hai un nuovo messaggio») =====
+// Le chiavi VAPID le genera questa funzione la prima volta e restano nel database, leggibili solo dal server.
+const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const PUSH_OK = new RegExp(`^([a-z0-9-]+\\.)*(googleapis\\.com|push\\.services\\.mozilla\\.com|push\\.apple\\.com|notify\\.windows\\.com${Deno.env.get("PUSH_TEST_HOST") ? "|" + Deno.env.get("PUSH_TEST_HOST")!.replace(/[.:]/g, "\\$&") : ""})$`);
+async function vapid() {
+  let v = await rpc("mi_srv_vapid", {});
+  if (!v) {
+    const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    v = await rpc("mi_srv_vapid", { p_pub: b64u(new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey))), p_priv: await crypto.subtle.exportKey("jwk", kp.privateKey) });
+  }
+  return v as { pub: string; priv: JsonWebKey };
+}
+async function spingi() {
+  const eps: string[] = await rpc("mi_srv_push_take", {});
+  if (!eps.length) return 0;
+  const v = await vapid(), key = await crypto.subtle.importKey("jwk", v.priv, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const enc = (o: unknown) => b64u(new TextEncoder().encode(JSON.stringify(o))), gone: string[] = []; let n = 0;
+  for (const ep of eps) {
+    try {
+      const u = new URL(ep); if (!PUSH_OK.test(u.host) || (u.protocol !== "https:" && !Deno.env.get("PUSH_TEST_HOST"))) { gone.push(ep); continue; }
+      const head = `${enc({ typ: "JWT", alg: "ES256" })}.${enc({ aud: u.origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: "mailto:info@myvikon.it" })}`;
+      const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(head)));
+      const r = await fetch(ep, { method: "POST", headers: { TTL: "86400", Urgency: "high", Authorization: `vapid t=${head}.${b64u(sig)}, k=${v.pub}` } });
+      if (r.status === 404 || r.status === 410) gone.push(ep); else if (r.ok) n++;
+    } catch { /* si riprova al prossimo messaggio */ }
+  }
+  if (gone.length) await rpc("mi_srv_push_gone", { p_endpoints: gone });
+  return n;
+}
 // ===== account gratuito creato dal Tecnico =====
 async function creaUtente(body: any, uid: string, jwt: string) {
   if ((await rpc("mi_is_admin", {}, jwt)) !== true) throw new Fail("Permesso negato", 403);
@@ -160,8 +193,10 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const action = String(body.action ?? "pulisci");
     if (action === "pulisci") return new Response(JSON.stringify({ ok: true, tolti: await pulisci() }), { headers: h });
+    if (action === "spingi") return new Response(JSON.stringify({ ok: true, avvisi: await spingi() }), { headers: h });
     let uid = ""; try { uid = JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sub ?? ""; } catch { uid = ""; }
     if (!uid) throw new Fail("Accedi per continuare", 403);
+    if (action === "vapid") return new Response(JSON.stringify({ key: (await vapid()).pub }), { headers: h });
     if (action === "verifica") return new Response(JSON.stringify(await verifica(body, uid, jwt)), { headers: h });
     if (action === "fattura") {   // il Tecnico rifà una fattura non riuscita
       if ((await rpc("mi_is_admin", {}, jwt)) !== true) throw new Fail("Permesso negato", 403);

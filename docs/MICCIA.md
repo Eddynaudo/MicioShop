@@ -38,8 +38,8 @@ Un sito web non può impedire uno screenshot né una foto fatta con un altro tel
 
 ## Da sapere
 - **Email**: conferma dell'iscrizione e cambio password partono da Supabase. Il servizio email incluso manda pochissimi messaggi all'ora ed è pensato per le prove: per iscrizioni vere va collegato un SMTP proprio in Supabase → Authentication → Emails.
-- **Notifiche**: l'app avvisa (suono, vibrazione, numero sull'icona) solo mentre è aperta. Le notifiche push ad app chiusa non ci sono.
+- **Sul telefono**: dopo il primo accesso l'app propone tre passi (anche in Profilo → «Su questo dispositivo»): installarla nella schermata Home, bloccarla con Face ID o impronta, attivare le notifiche. Le notifiche arrivano anche ad app chiusa e non contengono mai il testo del messaggio; su iPhone funzionano solo con l'app installata. Il blocco vale per quel dispositivo e non sostituisce la password.
 - **File**: un file scaricato dal destinatario resta sul suo dispositivo; esplode solo la copia sui server.
 
 ## Prove
-`supabase/tests/replay.sh`, poi `demo_seed.sql`, poi `miccia_test.sql`: 66 controlli sulle regole del database, senza toccare il progetto vero.
+`supabase/tests/replay.sh`, poi `demo_seed.sql`, poi `miccia_test.sql`: 73 controlli sulle regole del database, senza toccare il progetto vero.

@@ -119,7 +119,8 @@ const FAQ = [
   ["Quanto costa?", "In Europa 12 € + IVA (14,64 € in tutto); nel resto del mondo 18 $. Si paga una volta sola: niente abbonamento, niente rinnovi. Il pagamento avviene con carta sulla pagina sicura di Stripe, l'accesso si attiva subito e la fattura ti arriva per email.", "costa prezzo pagare pagamento euro dollari abbonamento gratis stripe carta iva fattura"],
   ["Come trovo le persone?", "In «Persone» vedi i nomi di chi usa Miccia e puoi cercarli. Non serve il numero di telefono: conta il nome scelto all'iscrizione. La tua email non la vede nessuno.", "trovare persone contatti cercare numero telefono nome amici rubrica"],
   ["Come la installo sul telefono?", "Su iPhone apri il sito con Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Su Android apri il menu di Chrome e scegli «Installa app» o «Aggiungi a schermata Home». Si aprirà come una normale app.", "installare installo scaricare telefono home iphone android icona store"],
-  ["Ricevo le notifiche?", "L'app ti avvisa con suono, vibrazione e numero sull'icona mentre è aperta. Ad app chiusa non arrivano notifiche: aprila per vedere se c'è qualcosa da aprire.", "notifiche notifica avviso suono avvisa"],
+  ["Ricevo le notifiche?", "Sì: installa Miccia sul telefono e in Profilo attiva «Notifiche». Ricevi un avviso quando arriva un messaggio, anche ad app chiusa; l'avviso non contiene mai il testo. Su iPhone le notifiche funzionano solo dopo aver aggiunto l'app alla schermata Home.", "notifiche notifica avviso suono avvisa push"],
+  ["Posso proteggerla con Face ID o impronta?", "Sì: in Profilo attiva «Face ID o impronta». Da quel momento, su quel telefono, l'app si apre solo con il tuo volto o la tua impronta, anche quando ci rientri dopo qualche secondo.", "face id impronta blocco bloccare volto biometria sblocco proteggere"],
   ["Ho dimenticato la password", "Nella schermata di accesso tocca «Password dimenticata?»: ricevi per email un link per sceglierne una nuova.", "password dimenticata dimenticato accesso entrare recuperare reset"],
   ["Come cambio nome o colore?", "Vai in Profilo: lì cambi il nome che vedono gli altri e il colore del tuo cerchio.", "nome colore profilo cambiare cambio avatar"],
   ["Come elimino il mio account?", "In Profilo tocca «Elimina il mio account»: spariscono per sempre profilo, conversazioni e messaggi. Il pagamento una tantum non è rimborsabile dopo l'attivazione.", "eliminare elimino account cancellare dati rimborso recesso"],
@@ -174,7 +175,7 @@ function vPay() {
 }
 async function checkPaid(session_id) {
   toast("Controllo il pagamento…");
-  try { await api("verifica", session_id ? { session_id } : {}); await loadMe(); S.view = "chats"; render(); if (S.me && S.me.access) { boom(innerWidth / 2, innerHeight / 2.4, true); toast("Pagamento ricevuto: benvenuto su Miccia! La fattura ti arriva per email."); loadChats().catch(() => {}); } }
+  try { await api("verifica", session_id ? { session_id } : {}); await loadMe(); S.view = "chats"; render(); if (S.me && S.me.access) { boom(innerWidth / 2, innerHeight / 2.4, true); toast("Pagamento ricevuto: benvenuto su Miccia! La fattura ti arriva per email."); loadChats().catch(() => {}); setTimeout(onboarding, 2600); } }
   catch (e) { fail(e); }
 }
 
@@ -198,6 +199,44 @@ function botAsk(q) {
   q = q.trim(); if (!q) return; S.bot.push({ me: true, t: q }, { wait: true }); const el = $("#msgs"); el.innerHTML = botHtml(); el.scrollTop = el.scrollHeight; sfx.out();
   setTimeout(() => { S.bot.pop(); S.bot.push({ t: botAnswer(q) }); if (S.view !== "bot") return; const e = $("#msgs"); e.innerHTML = botHtml(); $$(".b", e).slice(0, -1).forEach(b => b.style.animation = "none"); e.scrollTop = e.scrollHeight; sfx.in(); }, 650);
 }
+
+/* ===== sul telefono: installazione, blocco con Face ID / impronta, notifiche ===== */
+const LS = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* memoria non disponibile */ } } };
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+const Dev = {
+  installed: () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true,
+  ios: () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
+  canBio: () => !!(window.PublicKeyCredential && navigator.credentials), lockKey: () => "mi_lock_" + (S.me ? S.me.id : ""), hasLock: () => !!LS.get(Dev.lockKey()),
+  canPush: () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window, hasPush: () => LS.get("mi_push") === (S.me ? S.me.id : "-"),
+  evt: null
+};
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); Dev.evt = e; });
+async function bioOn() {   // registra questo telefono: da qui in poi l'app si apre solo con Face ID o impronta
+  if (!Dev.canBio() || !(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false))) throw new Error("Questo dispositivo non ha Face ID o impronta disponibili per il browser");
+  const c = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: "Miccia", id: location.hostname }, user: { id: new TextEncoder().encode(S.me.id), name: S.me.email, displayName: S.me.name },
+    pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }], authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" }, timeout: 60000, attestation: "none" } });
+  LS.set(Dev.lockKey(), b64u(c.rawId));
+}
+async function bioAsk() { await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: location.hostname, allowCredentials: [{ type: "public-key", id: unb64u(LS.get(Dev.lockKey())) }], userVerification: "required", timeout: 60000 } }); }
+async function pushOn() {
+  if (!Dev.canPush()) throw new Error(Dev.ios() && !Dev.installed() ? "Su iPhone le notifiche funzionano solo dopo aver aggiunto Miccia alla schermata Home" : "Questo browser non supporta le notifiche");
+  if (await Notification.requestPermission() !== "granted") throw new Error("Notifiche non consentite: attivale nelle impostazioni del telefono");
+  const reg = await navigator.serviceWorker.ready, key = (await api("vapid")).key, sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(key) });
+  await rpc("mi_push_save", { p_endpoint: sub.endpoint }); LS.set("mi_push", S.me.id);
+}
+async function pushOff() { try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) { await rpc("mi_push_off", { p_endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } } catch (e) { /* già spente */ } LS.set("mi_push", null); }
+const devRows = () => {
+  const row = (ic, t, sub, btn) => `<div class="drow"><span class="dic">${ic}</span><div class="grow"><b>${t}</b><div class="small muted">${sub}</div></div>${btn}</div>`, done = `<span class="tag g">✓ attivo</span>`;
+  return row("📲", "Installa l'app", Dev.installed() ? "Miccia è installata su questo dispositivo." : Dev.ios() ? "In Safari tocca Condividi <b>⬆︎</b> e poi «Aggiungi alla schermata Home»." : Dev.evt ? "Aggiungila alla schermata Home: si apre come una vera app." : "Apri il menu del browser (⋮) e scegli «Installa app» o «Aggiungi a schermata Home».", Dev.installed() ? done : Dev.evt ? `<button class="btn btn-sm btn-pri" data-act="dinstall">Installa</button>` : "")
+    + row("🔐", "Face ID o impronta", Dev.hasLock() ? "L'app si apre solo con il tuo volto o la tua impronta." : "Blocca l'app: per aprirla servirà il tuo volto o la tua impronta.", Dev.hasLock() ? `<button class="btn btn-sm" data-act="dbio" data-v="0">Togli</button>` : `<button class="btn btn-sm btn-pri" data-act="dbio" data-v="1">Attiva</button>`)
+    + row("🔔", "Notifiche", Dev.hasPush() ? "Ricevi un avviso quando arriva un messaggio, anche ad app chiusa." : "Ricevi un avviso quando arriva un messaggio (mai il contenuto).", Dev.hasPush() ? `<button class="btn btn-sm" data-act="dpush" data-v="0">Spegni</button>` : `<button class="btn btn-sm btn-pri" data-act="dpush" data-v="1">Attiva</button>`);
+};
+function onboarding() { sheet(`<h2>Porta Miccia sul telefono</h2><p class="muted small" style="margin:6px 0 4px">Tre passi per usarla al meglio: installala, proteggila e attiva gli avvisi.</p><div id="devbox">${devRows()}</div><button class="btn btn-block" style="margin-top:14px" data-act="sheetx">Fatto</button>`); LS.set("mi_onb", "1"); }
+const refreshDev = () => $$("#devbox").forEach(b => b.innerHTML = devRows());
+const vLock = () => `<div class="auth" style="justify-content:center"><div class="hero"><div class="logo big"><i></i></div><h1 class="gt" style="font-size:2rem">Miccia è bloccata</h1><p class="muted">Sblocca con Face ID o impronta.</p></div>
+  <div class="box" style="text-align:center"><button class="btn btn-pri btn-block" data-act="unlock">🔐 Sblocca</button><p class="small" style="margin-top:16px"><button class="lnk small" data-act="logout">Esci ed entra con la password</button></p></div></div>`;
+async function unlock(silent) { try { await bioAsk(); S.locked = false; render(); loadChats().catch(() => {}); } catch (e) { if (!silent) toast("Sblocco non riuscito: riprova", 1); } }
 
 /* ===== accesso ===== */
 function vAuth() {
@@ -265,6 +304,7 @@ function vProfile() {
       <button class="btn btn-pri btn-block" data-act="psave">Salva</button><p class="tiny muted" style="margin:12px 0 0">${esc(me.email)}</p></div>
     <div class="card" style="margin-top:14px"><h2>Come funziona</h2><ol class="how small muted"><li>Il messaggio resta <b>sigillato</b> finché chi lo riceve non lo apre.</li><li>Dall'apertura ha <b>60 secondi</b>, poi esplode e viene cancellato per sempre dai nostri server.</li><li>Si legge solo <b>tenendo premuto</b>: appena esci dall'app lo schermo si oscura.</li><li>Finché non è stato aperto puoi <b>ritirarlo</b>.</li></ol>
       <p class="tiny muted" style="margin:0">Nessuna app web può impedire del tutto una foto fatta con un altro telefono: il nome di chi guarda compare in filigrana proprio per scoraggiarla.</p></div>
+    <div class="card" style="margin-top:14px"><h2>Su questo dispositivo</h2><div id="devbox" style="margin-top:6px">${devRows()}</div></div>
     ${me.is_admin ? `<div class="card" style="margin-top:14px"><h2>Sicurezza</h2>${S.hasMfa ? `<p style="margin-top:8px" class="okc">✓ Google Authenticator attivo</p>` : `<p class="muted small" style="margin-top:8px">Proteggi l'area Tecnico con il codice di Google Authenticator.</p><div id="mfabox"><button class="btn" data-act="mfastart">Attiva Google Authenticator</button></div>`}</div>` : ""}
     <div class="card" style="margin-top:14px"><div class="row"><button class="btn grow" data-act="go" data-v="bot">Guida</button><button class="btn grow" data-act="logout">Esci</button></div>
       <p class="small" style="text-align:center;margin:12px 0 0"><button class="lnk small" data-act="privacy">Privacy</button> · <button class="lnk small" data-act="cookie">Cookie</button> · <button class="lnk small" data-act="terms">Condizioni</button></p>
@@ -305,6 +345,7 @@ function render() {
   const app = $("#app");
   if (!S.me || S.me.blocked || S.mfa || S.recovery) { app.innerHTML = S.land && !S.me && !S.mfa && !S.recovery && !S.sent ? vLanding() : vAuth(); return; }
   if (!S.me.access) { app.innerHTML = vPay(); return; }
+  if (S.locked) { app.innerHTML = vLock(); return; }
   app.innerHTML = ({ chats: vChats, people: vPeople, thread: vThread, profile: vProfile, admin: vAdmin, bot: vBot }[S.view] || vChats)();
   if (S.view === "bot") { const m = $("#msgs"); m.scrollTop = m.scrollHeight; }
   if (S.view === "thread") { const m = $("#msgs"); m.scrollTop = m.scrollHeight; }
@@ -341,7 +382,7 @@ async function loadThread(first) {
 }
 function explodeBubble(b) { const r = b.getBoundingClientRect(); b.classList.add("boom"); boom(r.left + r.width / 2, r.top + r.height / 2, false); }
 let ticking = false;
-async function tick() { if (!S.me || S.me.blocked || !S.me.access || document.hidden || ticking) return; ticking = true; try { if (S.view === "thread") await loadThread(); else if (S.view === "chats") await loadChats(); else if (S.view === "people") await loadPeople(); else if (S.view === "admin") await loadAdmin(true); } catch (e) { if (/non attivo/i.test(errMsg(e))) { await loadMe().catch(() => {}); render(); } } ticking = false; }
+async function tick() { if (!S.me || S.me.blocked || !S.me.access || S.locked || document.hidden || ticking) return; ticking = true; try { if (S.view === "thread") await loadThread(); else if (S.view === "chats") await loadChats(); else if (S.view === "people") await loadPeople(); else if (S.view === "admin") await loadAdmin(true); } catch (e) { if (/non attivo/i.test(errMsg(e))) { await loadMe().catch(() => {}); render(); } } ticking = false; }
 setInterval(tick, 3500);
 setInterval(() => {   // micce: conto alla rovescia di ogni messaggio aperto
   for (const b of $$(".b[data-exp]")) { const s = secsLeft(b.dataset.exp), cd = $(".cd", b), f = $(".fuse i", b); if (cd) cd.textContent = Math.max(0, Math.ceil(s)); if (f) f.style.width = Math.max(0, s / 60 * 100) + "%";
@@ -391,7 +432,8 @@ function explodeVault(msg) { if (!V.open) return; const id = V.id; closeVault();
 async function burnNow(msg) { if (!V.open) return; const id = V.id; explodeVault(msg); try { await rpc("mi_burn", { p_msg: id }); } catch (e) { /* esploderà comunque allo scadere */ } }
 /* difese contro le catture */
 const veil = on => { document.body.classList.toggle("veil", on); if (on && V.hold) V.hold(false); };
-document.addEventListener("visibilitychange", () => { if (document.hidden) { veil(true); closeVault(); } else { veil(false); tick(); } });
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => { if (document.hidden) { hiddenAt = Date.now(); veil(true); closeVault(); } else { veil(false); if (S.me && S.me.access && Dev.hasLock() && !S.locked && hiddenAt && Date.now() - hiddenAt > 30000) { S.locked = true; closeSheet(); render(); unlock(true); } else tick(); } });
 addEventListener("blur", () => veil(true)); addEventListener("focus", () => veil(false)); addEventListener("pagehide", () => closeVault()); addEventListener("beforeprint", () => closeVault());
 const capKey = e => e.key === "PrintScreen" || e.code === "PrintScreen" || ((e.metaKey || e.ctrlKey) && e.shiftKey && /^[sS345]$/.test(e.key)) || ((e.metaKey || e.ctrlKey) && /^[pP]$/.test(e.key));
 addEventListener("keydown", e => { if (V.open && capKey(e)) { e.preventDefault(); burnNow("Tentativo di cattura: messaggio distrutto"); } });
@@ -473,6 +515,10 @@ const ACT = {
   amode: el => { S.auth = el.dataset.v; S.sent = ""; S.land = false; render(); scrollTo(0, 0); },
   privacy: () => sheet(PRIVACY), cookie: () => sheet(COOKIE), terms: () => sheet(TERMS), sheetx: () => closeSheet(),
   home: () => { S.land = true; S.sent = ""; render(); },
+  unlock: () => unlock(false),
+  dinstall: async () => { if (!Dev.evt) return; Dev.evt.prompt(); await Dev.evt.userChoice.catch(() => {}); Dev.evt = null; refreshDev(); },
+  dbio: async el => { if (el.dataset.v === "1") { await bioOn(); toast("Blocco attivo: servirà il tuo volto o la tua impronta"); } else { await bioAsk(); LS.set(Dev.lockKey(), null); toast("Blocco tolto"); } refreshDev(); },
+  dpush: async el => { if (el.dataset.v === "1") { await pushOn(); toast("Notifiche attive"); } else { await pushOff(); toast("Notifiche spente"); } refreshDev(); },
   sreg: el => { S.region = el.dataset.v; $$("[data-act=sreg]").forEach(b => b.classList.toggle("on", b.dataset.v === S.region)); },
   preg: async el => { await rpc("mi_region", { p_region: el.dataset.v }); await loadMe(); render(); },
   pay: async () => { const co = $("#bco"), t = $("#bt").value.replace(/\s/g, "").toUpperCase(), isVat = /^([A-Z]{2})?\d{8,12}$/.test(t);
@@ -488,7 +534,7 @@ const ACT = {
   afree: async el => { const u = S.admin.users.find(x => x.id === el.dataset.id); await rpc("mi_admin_save", { p_id: u.id, p: { free: !u.free } }); toast(u.free ? "Accesso gratuito tolto" : "Accesso gratuito attivato"); await loadAdmin(); },
   login: async el => { const u = $("#se").value.trim(), p = $("#sp").value; if (!u || !p) return toast("Scrivi email e password", 1); authBusy(el, true);
     const { error } = await sb.auth.signInWithPassword({ email: u.includes("@") ? u.toLowerCase() : `${u.toLowerCase()}@${STAFF_DOMAIN}`, password: p }); if (error) { authBusy(el, false); return fail(error); }
-    try { await loadMe(); } catch (e) { authBusy(el, false); return fail(e); } S.view = "chats"; render(); if (S.me && !S.me.blocked && S.me.access) loadChats().catch(() => {}); },
+    try { await loadMe(); } catch (e) { authBusy(el, false); return fail(e); } S.view = "chats"; render(); if (S.me && !S.me.blocked && S.me.access) { loadChats().catch(() => {}); maybeOnboard(); } },
   signup: async el => { const n = $("#sn").value.trim(), e = $("#se").value.trim().toLowerCase(), p = $("#sp").value;
     if (n.length < 2) return toast("Scrivi il tuo nome", 1); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return toast("Email non valida", 1); if (p.length < 8) return toast("La password deve avere almeno 8 caratteri", 1); if (!$("#spr").checked) return toast("Per iscriverti accetta l'informativa sulla privacy", 1);
     authBusy(el, true); const { data, error } = await sb.auth.signUp({ email: e, password: p, options: { data: { name: n, privacy: true, app: "miccia", region: S.region }, emailRedirectTo: location.origin + "/" } }); authBusy(el, false);
@@ -502,7 +548,7 @@ const ACT = {
     S.recovery = false; await loadMe(); S.view = "chats"; render(); toast("Password cambiata"); },
   mfa: async el => { const code = digits($("#lc").value); if (code.length !== 6) return toast("Il codice ha 6 cifre", 1); authBusy(el, true); const { data: f } = await sb.auth.mfa.listFactors(); const t = ((f && f.totp) || []).find(x => x.status === "verified");
     const { error } = t ? await sb.auth.mfa.challengeAndVerify({ factorId: t.id, code }) : { error: 1 }; if (error) { authBusy(el, false); return toast("Codice non valido o scaduto: usa quello nuovo", 1); } await loadMe(); S.view = "chats"; render(); if (S.me && S.me.access) loadChats().catch(() => {}); },
-  logout: async () => { closeVault(); if (chan) { try { sb.removeChannel(chan); } catch (e) { /* già chiuso */ } chan = null; } await sb.auth.signOut(); Object.assign(S, { me: null, mfa: false, chats: [], msgs: [], unread: -1, view: "chats", auth: "login", sent: "", admin: null, land: true, bot: [] }); document.title = "Miccia"; render(); },
+  logout: async () => { closeVault(); if (chan) { try { sb.removeChannel(chan); } catch (e) { /* già chiuso */ } chan = null; } await sb.auth.signOut(); await pushOff(); Object.assign(S, { me: null, mfa: false, chats: [], msgs: [], unread: -1, view: "chats", auth: "login", sent: "", admin: null, land: true, bot: [], locked: false }); document.title = "Miccia"; render(); },
   mfastart: async () => { const { data: f } = await sb.auth.mfa.listFactors(); for (const x of ((f && f.all) || []).filter(x => x.status !== "verified")) await sb.auth.mfa.unenroll({ factorId: x.id });
     const { data, error } = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "Google Authenticator " + new Date().toLocaleDateString("it-IT"), issuer: "Miccia" }); if (error) return fail(error);
     $("#mfabox").innerHTML = `<ol class="how small"><li>Apri Google Authenticator e tocca +</li><li>Inquadra il codice QR</li><li>Scrivi qui il codice di 6 cifre</li></ol><div class="qr"><img src="${data.totp.qr_code}" alt="Codice QR"></div><p class="tiny muted" style="word-break:break-all;-webkit-user-select:text;user-select:text">Chiave: ${esc(data.totp.secret)}</p><div class="row"><input class="in grow" id="mfacode" inputmode="numeric" maxlength="7" placeholder="123456"><button class="btn btn-pri" data-act="mfaok" data-f="${data.id}">Conferma</button></div>`; },
@@ -550,5 +596,8 @@ sb.auth.onAuthStateChange((ev) => {
   render(); if (linkErr) toast(errMsg(linkErr.replace(/\+/g, " ")), 1);
   const q = new URLSearchParams(location.search), cs = q.get("pagato");
   if (cs) { history.replaceState(null, "", location.pathname); if (S.me && !S.me.access) await checkPaid(cs); else if (!S.me) { S.land = false; render(); toast("Pagamento fatto? Accedi e tocca «Ho già pagato»"); } }
-  if (S.me && !S.me.blocked && S.me.access && !S.recovery) loadChats().catch(() => {});
+  if (S.me && S.me.access && Dev.hasLock()) { S.locked = true; render(); unlock(true); }
+  else if (S.me && !S.me.blocked && S.me.access && !S.recovery) loadChats().catch(() => {});
+  maybeOnboard();
 })();
+function maybeOnboard() { if (S.me && S.me.access && !S.me.is_admin && !S.locked && !LS.get("mi_onb")) setTimeout(() => { if (S.me && S.me.access && $("#modal").hidden && !V.open) onboarding(); }, 1800); }
