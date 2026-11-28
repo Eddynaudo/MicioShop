@@ -2,30 +2,32 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Timbro · studio vocale privato</title>
-<meta name="description" content="Studio vocale privato.">
-<meta name="robots" content="noindex,nofollow,noarchive">
-<meta name="theme-color" content="#0b0b12">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<title>Miccia · messaggi che esplodono</title>
+<meta name="description" content="Miccia: messaggi privati che esplodono un minuto dopo l'apertura. Testi, foto, vocali e video che non lasciano traccia.">
+<meta name="theme-color" content="#050505">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Timbro">
+<meta name="apple-mobile-web-app-title" content="Miccia">
 <link rel="preload" as="font" type="font/woff2" href="fonts/fredoka-latin-600-normal.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="fonts/nunito-latin-400-normal.woff2" crossorigin>
-<link rel="stylesheet" href="css/voce.css?v=23">
+<link rel="stylesheet" href="css/miccia.css?v=30">
 </head>
 <body>
-<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
-<main id="app" tabindex="-1"><div class="boot"><span class="spin"></span></div></main>
+<div class="embers" aria-hidden="true"><i></i><i></i><i></i></div>
+<main id="app" tabindex="-1"><div class="boot"><div class="logo big"><i></i></div></div></main>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="modal" hidden></div>
-<noscript><p style="padding:24px;color:#fff">Per usare Timbro attiva JavaScript.</p></noscript>
+<div id="vault" hidden></div>
+<canvas id="boom" aria-hidden="true"></canvas>
+<noscript><p style="padding:24px;color:#fff">Per usare Miccia attiva JavaScript.</p></noscript>
 <script src="vendor/supabase.js"></script>
-<script src="js/voce.js?v=23"></script>
+<script src="js/miccia.js?v=30"></script>
 <script>
 if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
