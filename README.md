@@ -1,10 +1,10 @@
 # SunMex (ex MicioShop)
 
-> **Dal 28/11/2026 www.micioshop.com è «SunMex», un'app di messaggi che esplodono un minuto dopo l'apertura.** Guida: [docs/MICCIA.md](docs/MICCIA.md). Versioni precedenti del sito nei rami `studio-vocale`, `negozio-felpe` e `modello-pet-shop`: il resto di questa pagina descrive il vecchio negozio e resta solo come memoria.
+> **Dal 28/11/2026 www.sunmex.site è «SunMex», un'app di messaggi che esplodono un minuto dopo l'apertura.** Guida: [docs/MICCIA.md](docs/MICCIA.md). Versioni precedenti del sito nei rami `studio-vocale`, `negozio-felpe` e `modello-pet-shop`: il resto di questa pagina descrive il vecchio negozio e resta solo come memoria.
 
 Negozio online di cibo, lettiera e snack per **gatti** (con una piccola sezione **cane**), con **consegna in casa fatta da noi col furgone** in sei comuni del Tigullio: Recco, Santa Margherita Ligure, Rapallo, Chiavari, Lavagna e Sestri Levante. Abbonamento che si rinnova da solo, giri fissi per comune, area staff per titolare e autisti.
 
-- **Sito:** https://www.micioshop.com (dominio su Register.it, pubblicato con GitHub Pages)
+- **Sito:** https://www.sunmex.site (dominio su Register.it, pubblicato con GitHub Pages)
 - **Titolare:** MBL di Pietro M. Pallavicino · P.IVA 02194410995 · Via XX Settembre 3/5, 16121 Genova · mblwebapp@gmail.com
 - **Database:** Supabase, progetto **MicioShop** (ref `bttchebcnkbohqhiqyyf`)
 - **Codice:** questo repository, sito statico senza passaggio di build
@@ -40,7 +40,7 @@ Pulsante **Ordine telefonico**: lo staff inserisce un ordine per chi chiama (anz
 - **Promozioni e codici**: calendario dei momenti buoni dell'anno (Festa del gatto, stagione dei gattini, Black Friday, Natale…). Circa 5 settimane prima nasce una proposta con stima di ordini, incasso e guadagno: la approvi (anche cambiando sconto e date) e il codice si attiva da solo nel periodo, oppure la rifiuti. Dopo vedi i risultati reali. Ogni mattina alle 8:37 ricevi una notifica se c'è una proposta nuova.
 
 **Da configurare in Supabase (Authentication)** perché iscrizioni e «password dimenticata» funzionino con i clienti:
-1. **URL Configuration**: Site URL `https://www.micioshop.com`, e tra i Redirect URLs `https://www.micioshop.com/**`.
+1. **URL Configuration**: Site URL `https://www.sunmex.site`, e tra i Redirect URLs `https://www.sunmex.site/**`.
 2. **SMTP**: il servizio email predefinito di Supabase manda messaggi solo agli indirizzi del team; per i clienti serve un SMTP (per esempio Brevo o Resend) in Authentication → Emails → SMTP Settings.
 3. **Email Templates**: traduci in italiano i testi di «Confirm signup» e «Reset password».
 
@@ -72,12 +72,12 @@ Pulsante **Ordine telefonico**: lo staff inserisce un ordine per chi chiama (anz
 
 Gli account staff hanno un'email tecnica `<utente>@micioshop.app` su Supabase Auth. Le password iniziali non sono in questo repository: cambiale al primo accesso da **Sicurezza** e attiva Google Authenticator.
 
-## Pubblicare con GitHub Pages e collegare www.micioshop.com
+## Pubblicare con GitHub Pages e collegare www.sunmex.site
 
 1. GitHub → repository **MicioShop** → **Settings → Pages** → Source: *Deploy from a branch*, ramo `main`, cartella `/ (root)` → Save.
    (Con un account GitHub gratuito Pages funziona solo se il repository è pubblico; con GitHub Pro anche da privato.)
-2. Sempre in **Settings → Pages**, Custom domain: `www.micioshop.com` (è già scritto nel file `CNAME`).
-3. Register.it → DNS di micioshop.com:
+2. Sempre in **Settings → Pages**, Custom domain: `www.sunmex.site` (è già scritto nel file `CNAME`).
+3. Register.it → DNS di sunmex.site:
    - record **CNAME** `www` → `eddynaudo.github.io`
    - quattro record **A** `@` → `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`
 4. Quando GitHub ha verificato il dominio, spunta **Enforce HTTPS**. Ogni push su `main` aggiorna il sito in un paio di minuti.
@@ -96,7 +96,7 @@ img/                       logo, icone dell'app, immagine principale
 manifest.webmanifest, sw.js  app installabile (PWA)
 supabase/migrations/       schema, regole, funzioni, dati iniziali
 fonts/                     caratteri Fredoka e Nunito (SIL OFL 1.1), ospitati sul sito
-CNAME, .nojekyll           pubblicazione con GitHub Pages su www.micioshop.com
+CNAME, .nojekyll           pubblicazione con GitHub Pages su www.sunmex.site
 ```
 
 ## Prima di andare in produzione
