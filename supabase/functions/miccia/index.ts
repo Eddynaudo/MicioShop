@@ -107,7 +107,7 @@ async function fattura(uid: string) {
   if (!FIC) { await rpc("mi_srv_invoice", { p_user: uid, p_id: null, p_number: null, p_err: "Fatture in Cloud non è ancora collegato" }); return { ok: false }; }
   try {
     const b = u.billing ?? {}, usd = u.paid_currency === "usd", gross = Number(u.paid_amount) / 100;
-    const vats: any[] = (await fic("GET", "/info/vat_types")).data ?? [], on = (v: any) => !v.is_disabled;
+    const vats: any[] = (await fic("GET", "/info/vat_types?fieldset=detailed")).data ?? [], on = (v: any) => !v.is_disabled;
     const fixed = Deno.env.get(usd ? "FIC_VAT_ID_EXTRA" : "FIC_VAT_ID_EU");
     const vat = fixed ? vats.find((v) => String(v.id) === fixed) ?? { id: Number(fixed), value: usd ? 0 : 22 }
       : usd ? vats.find((v) => on(v) && Number(v.value) === 0 && /^N2\.1/.test(v.ei_type ?? "")) ?? vats.find((v) => on(v) && Number(v.value) === 0 && /^N2/.test(v.ei_type ?? ""))
@@ -152,7 +152,7 @@ async function stato() {
   else try { await stripe("/v1/checkout/sessions?limit=1"); out.stripe = true; } catch { out.stripe_err = "La chiave Stripe non è valida o non può leggere le Checkout Sessions"; }
   if (!FIC) out.fic_err = "Manca FIC_ACCESS_TOKEN nei Secrets";
   else try {
-    const vats: any[] = (await fic("GET", "/info/vat_types")).data ?? [], on = (v: any) => !v.is_disabled;
+    const vats: any[] = (await fic("GET", "/info/vat_types?fieldset=detailed")).data ?? [], on = (v: any) => !v.is_disabled;
     out.fic = true; out.iva22 = vats.some((v) => on(v) && Number(v.value) === 22); out.iva0 = vats.some((v) => on(v) && Number(v.value) === 0 && /^N2/.test(v.ei_type ?? ""));
     out.conto = (((await fic("GET", "/info/payment_accounts")).data ?? []) as any[]).length > 0;
   } catch (e) { out.fic_err = (e as Error).message; }
