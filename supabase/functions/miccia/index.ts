@@ -1,7 +1,8 @@
 // Miccia · funzione server (Supabase Edge Function "miccia")
 // Azioni: pulisci (toglie dall'archivio i file dei messaggi esplosi), elimina_me (cancella il proprio account),
 // elimina_utente (solo Tecnico: cancella un iscritto), crea_utente (solo Tecnico: account gratuito),
-// verifica (controlla su Stripe il pagamento una tantum e attiva l'accesso). Chi può fare cosa lo decide il database.
+// verifica (controlla su Stripe il pagamento una tantum, attiva l'accesso e manda la fattura con Fatture in Cloud),
+// fattura (solo Tecnico: rifà una fattura non riuscita). Chi può fare cosa lo decide il database.
 // La chiave di Stripe (STRIPE_SECRET_KEY, meglio se limitata alla sola lettura delle Checkout Sessions) sta solo nei Secrets di Supabase.
 const URL_DB = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -46,7 +47,7 @@ async function elimina(id: string, jwt: string) {
 // ===== pagamento una tantum =====
 const STRIPE = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
 const STRIPE_URL = Deno.env.get("STRIPE_API_URL") ?? "https://api.stripe.com";
-const PRICE: Record<string, number> = { eur: 1200, usd: 1500 };
+const PRICE: Record<string, number> = { eur: 1464, usd: 1800 };   // 12 € + IVA 22% in Europa, 18 $ senza IVA fuori
 async function stripe(path: string) {
   if (!STRIPE) throw new Fail("I pagamenti non sono ancora collegati: scrivi all'assistenza", 503);
   const r = await fetch(STRIPE_URL + path, { headers: { Authorization: `Bearer ${STRIPE}` } });
@@ -72,7 +73,63 @@ async function verifica(body: any, uid: string, jwt: string) {
   }
   if (!pagata(s)) throw new Fail("Il pagamento non risulta completato", 402);
   await rpc("mi_srv_paid", { p_user: uid, p_ref: s.id, p_amount: Number(s.amount_total), p_currency: s.currency });
-  return { ok: true, access: true };
+  const f = await fattura(uid).catch(() => ({ ok: false }));   // la fattura non blocca mai l'accesso: se non riesce, il Tecnico la rifà
+  return { ok: true, access: true, fattura: f.ok === true };
+}
+// ===== fattura automatica con Fatture in Cloud =====
+// FIC_ACCESS_TOKEN e FIC_COMPANY_ID stanno solo nei Secrets di Supabase. Aliquote e conto si trovano da soli; si possono fissare con
+// FIC_VAT_ID_EU, FIC_VAT_ID_EXTRA e FIC_PAYMENT_ACCOUNT_ID.
+const FIC = Deno.env.get("FIC_ACCESS_TOKEN") ?? "", FIC_CO = Deno.env.get("FIC_COMPANY_ID") ?? "", FIC_URL = Deno.env.get("FIC_API_URL") ?? "https://api-v2.fattureincloud.it";
+async function fic(method: string, path: string, body?: unknown) {
+  const r = await fetch(`${FIC_URL}/c/${FIC_CO}${path}`, { method, headers: { Authorization: `Bearer ${FIC}`, "Content-Type": "application/json", Accept: "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Fail(`Fatture in Cloud ${r.status}: ${String(j?.error?.message ?? j?.error?.validation_result ? JSON.stringify(j.error.validation_result ?? j.error.message) : "errore").slice(0, 220)}`, 502);
+  return j;
+}
+async function fattura(uid: string) {
+  const u = await rpc("mi_srv_user", { p_user: uid });
+  if (!u || !u.paid_at) throw new Fail("Pagamento non ancora registrato");
+  if (u.invoice_id) return { ok: true, gia: true };
+  if (!FIC || !FIC_CO) { await rpc("mi_srv_invoice", { p_user: uid, p_id: null, p_number: null, p_err: "Fatture in Cloud non è ancora collegato" }); return { ok: false }; }
+  try {
+    const b = u.billing ?? {}, usd = u.paid_currency === "usd", gross = Number(u.paid_amount) / 100;
+    const vats: any[] = (await fic("GET", "/info/vat_types")).data ?? [], on = (v: any) => !v.is_disabled;
+    const fixed = Deno.env.get(usd ? "FIC_VAT_ID_EXTRA" : "FIC_VAT_ID_EU");
+    const vat = fixed ? vats.find((v) => String(v.id) === fixed) ?? { id: Number(fixed), value: usd ? 0 : 22 }
+      : usd ? vats.find((v) => on(v) && Number(v.value) === 0 && /^N2\.1/.test(v.ei_type ?? "")) ?? vats.find((v) => on(v) && Number(v.value) === 0 && /^N2/.test(v.ei_type ?? ""))
+      : vats.find((v) => on(v) && Number(v.value) === 22);
+    if (!vat) throw new Fail(usd ? "Su Fatture in Cloud manca un'aliquota 0% «non soggetta» (natura N2.1) per le vendite fuori dall'Europa" : "Su Fatture in Cloud non trovo l'aliquota 22%");
+    const net = Math.round(gross / (1 + Number(vat.value ?? 0) / 100) * 100) / 100;
+    const accs: any[] = (await fic("GET", "/info/payment_accounts")).data ?? [], accId = Deno.env.get("FIC_PAYMENT_ACCOUNT_ID");
+    const acc = accId ? { id: Number(accId) } : accs.find((a) => /stripe/i.test(a.name ?? "")) ?? accs[0];
+    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" }).format(new Date());
+    const italy = String(b.country_iso ?? "").toUpperCase() === "IT" || /^ital/i.test(b.country ?? "");
+    const mk = (einv: boolean) => ({ data: {
+      type: "invoice",
+      entity: { name: b.name ?? u.name, address_street: b.street ?? "", address_postal_code: b.postal_code ?? "", address_city: b.city ?? "", address_province: b.province ?? "", country: b.country ?? (italy ? "Italia" : ""),
+        ...(b.country_iso ? { country_iso: b.country_iso } : {}), email: u.email, tax_code: b.tax_code ?? "", vat_number: b.vat_number ?? "", e_invoice: einv, ...(einv ? { ei_code: italy ? "0000000" : "XXXXXXX" } : {}) },
+      date: today, currency: { id: usd ? "USD" : "EUR" }, language: italy ? { code: "it", name: "Italiano" } : { code: "en", name: "English" },
+      subject: `Miccia ${u.paid_ref ?? ""}`.trim(), visible_subject: "Miccia", e_invoice: einv, ...(einv ? { ei_data: { payment_method: "MP08" } } : {}),
+      items_list: [{ name: italy ? "Miccia · accesso per sempre (pagamento una tantum)" : "Miccia · lifetime access (one-time payment)", qty: 1, net_price: net, vat: { id: vat.id } }],
+      payments_list: [acc ? { amount: gross, due_date: today, paid_date: today, status: "paid", payment_account: { id: acc.id } } : { amount: gross, due_date: today, status: "not_paid" }],
+    } });
+    const einv = italy ? !!(b.tax_code || b.vat_number) : true;   // fattura elettronica solo se ci sono i dati per farla
+    let doc: any;
+    try { doc = (await fic("POST", "/issued_documents", mk(einv))).data; }
+    catch (e) { if (!einv) throw e; doc = (await fic("POST", "/issued_documents", mk(false))).data; }
+    const num = `${doc.number ?? ""}${doc.numeration ?? ""}`;
+    let err: string | null = null;
+    try {   // invio per email all'iscritto, con il PDF allegato
+      const ed: any = (await fic("GET", `/issued_documents/${doc.id}/email`)).data ?? {};
+      await fic("POST", `/issued_documents/${doc.id}/email`, { data: { ...(ed.default_sender_email?.id ? { sender_id: ed.default_sender_email.id } : { sender_email: ed.default_sender_email?.email }), recipient_email: u.email,
+        subject: ed.subject || "La tua fattura Miccia", body: ed.body || "In allegato la fattura del tuo acquisto. Grazie!", include: { document: true, delivery_note: false, attachment: false, accompanying_invoice: false }, attach_pdf: true, send_copy: false } });
+    } catch (e) { err = "Fattura creata ma email non inviata: " + (e as Error).message; }
+    await rpc("mi_srv_invoice", { p_user: uid, p_id: String(doc.id), p_number: num, p_err: err });
+    return { ok: true, numero: num, email: !err };
+  } catch (e) {
+    await rpc("mi_srv_invoice", { p_user: uid, p_id: null, p_number: null, p_err: (e as Error).message }).catch(() => {});
+    return { ok: false, error: (e as Error).message };
+  }
 }
 // ===== account gratuito creato dal Tecnico =====
 async function creaUtente(body: any, uid: string, jwt: string) {
@@ -106,6 +163,11 @@ Deno.serve(async (req) => {
     let uid = ""; try { uid = JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sub ?? ""; } catch { uid = ""; }
     if (!uid) throw new Fail("Accedi per continuare", 403);
     if (action === "verifica") return new Response(JSON.stringify(await verifica(body, uid, jwt)), { headers: h });
+    if (action === "fattura") {   // il Tecnico rifà una fattura non riuscita
+      if ((await rpc("mi_is_admin", {}, jwt)) !== true) throw new Fail("Permesso negato", 403);
+      const f: any = await fattura(String(body.id ?? "")); if (!f.ok) throw new Fail(f.error ?? "Fattura non riuscita: controlla il collegamento con Fatture in Cloud", 502);
+      return new Response(JSON.stringify(f), { headers: h });
+    }
     if (action === "crea_utente") return new Response(JSON.stringify(await creaUtente(body, uid, jwt)), { headers: h });
     if (action === "elimina_me") return new Response(JSON.stringify(await elimina(uid, jwt)), { headers: h });
     if (action === "elimina_utente") return new Response(JSON.stringify(await elimina(String(body.id ?? ""), jwt)), { headers: h });

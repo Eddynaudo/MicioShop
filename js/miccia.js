@@ -14,6 +14,7 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const digits = v => String(v ?? "").replace(/\D/g, "");
 const mmss = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 const hhmm = d => new Date(d).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+const fmtDT = d => new Date(d).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const fmtD = d => d ? new Date(d).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "2-digit" }) : "mai";
 const kb = n => n > 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 const uuid = () => crypto.randomUUID ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => ((Math.random() * 16) | (c === "y" ? 8 : 0)).toString(16));
@@ -70,7 +71,7 @@ function boom(x, y, big) {
 }
 
 /* ===== stato ===== */
-const S = { me: null, mfa: false, recovery: false, land: true, bot: [], view: "chats", auth: "login", sent: "", other: null, chats: [], msgs: [], off: 0, people: [], q: "", admin: null, aq: "", unread: -1, busy: false, rec: null };
+const S = { me: null, mfa: false, recovery: false, land: true, bot: [], region: /^Europe\//.test(Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Rome") ? "eu" : "world", view: "chats", auth: "login", sent: "", other: null, chats: [], msgs: [], off: 0, people: [], q: "", admin: null, aq: "", unread: -1, busy: false, rec: null };
 const now = () => Date.now() + S.off;
 const secsLeft = exp => (new Date(exp).getTime() - now()) / 1000;
 
@@ -115,7 +116,7 @@ const FAQ = [
   ["Chi può leggere i miei messaggi?", "Solo il destinatario, e solo per un minuto. Dopo l'invio nemmeno tu puoi rivederlo. L'assistenza vede quanti messaggi ci sono, non cosa dicono.", "leggere privacy chi vede assistenza spiare privato sicurezza"],
   ["Posso ritirare un messaggio?", "Sì, finché non è stato aperto: tocca «Ritira» sotto il messaggio e sparisce senza che nessuno lo legga.", "ritirare ritiro annullare cancellare sbagliato eliminare messaggio"],
   ["E se non viene mai aperto?", "Un messaggio non aperto viene cancellato da solo dopo 7 giorni.", "mai aperto non apre giorni scade sette"],
-  ["Quanto costa?", "12 € (oppure 15 $) una volta sola: niente abbonamento, niente rinnovi. Il pagamento avviene con carta sulla pagina sicura di Stripe e l'accesso si attiva subito dopo.", "costa prezzo pagare pagamento euro dollari abbonamento gratis stripe carta"],
+  ["Quanto costa?", "In Europa 12 € + IVA (14,64 € in tutto); nel resto del mondo 18 $. Si paga una volta sola: niente abbonamento, niente rinnovi. Il pagamento avviene con carta sulla pagina sicura di Stripe, l'accesso si attiva subito e la fattura ti arriva per email.", "costa prezzo pagare pagamento euro dollari abbonamento gratis stripe carta iva fattura"],
   ["Come trovo le persone?", "In «Persone» vedi i nomi di chi usa Miccia e puoi cercarli. Non serve il numero di telefono: conta il nome scelto all'iscrizione. La tua email non la vede nessuno.", "trovare persone contatti cercare numero telefono nome amici rubrica"],
   ["Come la installo sul telefono?", "Su iPhone apri il sito con Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Su Android apri il menu di Chrome e scegli «Installa app» o «Aggiungi a schermata Home». Si aprirà come una normale app.", "installare installo scaricare telefono home iphone android icona store"],
   ["Ricevo le notifiche?", "L'app ti avvisa con suono, vibrazione e numero sull'icona mentre è aperta. Ad app chiusa non arrivano notifiche: aprila per vedere se c'è qualcosa da aprire.", "notifiche notifica avviso suono avvisa"],
@@ -125,11 +126,13 @@ const FAQ = [
   ["Come contatto l'assistenza?", "In cima alle chat trovi sempre «Assistenza»: scrivici da lì. Anche quei messaggi esplodono dopo un minuto.", "assistenza aiuto help contatto contattare problema supporto umano"]
 ];
 const fmtPrice = (c, cur) => (c / 100).toLocaleString("it-IT", { minimumFractionDigits: c % 100 ? 2 : 0 }) + (cur === "usd" ? " $" : " €");
+const PAESI = [["IT", "Italia"], ["AT", "Austria"], ["BE", "Belgio"], ["BG", "Bulgaria"], ["CY", "Cipro"], ["HR", "Croazia"], ["DK", "Danimarca"], ["EE", "Estonia"], ["FI", "Finlandia"], ["FR", "Francia"], ["DE", "Germania"], ["GR", "Grecia"], ["IE", "Irlanda"], ["LV", "Lettonia"], ["LT", "Lituania"], ["LU", "Lussemburgo"], ["MT", "Malta"], ["NL", "Paesi Bassi"], ["PL", "Polonia"], ["PT", "Portogallo"], ["CZ", "Repubblica Ceca"], ["RO", "Romania"], ["SK", "Slovacchia"], ["SI", "Slovenia"], ["ES", "Spagna"], ["SE", "Svezia"], ["HU", "Ungheria"],
+  ["CH", "Svizzera"], ["GB", "Regno Unito"], ["NO", "Norvegia"], ["AL", "Albania"], ["US", "Stati Uniti"], ["CA", "Canada"], ["MX", "Messico"], ["BR", "Brasile"], ["AR", "Argentina"], ["AU", "Australia"], ["JP", "Giappone"], ["CN", "Cina"], ["IN", "India"], ["AE", "Emirati Arabi Uniti"], ["IL", "Israele"], ["TR", "Turchia"], ["ZA", "Sudafrica"], ["XX", "Altro paese"]];
 
 /* ===== home di presentazione ===== */
 function vLanding() {
   return `<div class="land"><header class="lhead"><div class="logo sm"><i></i></div><div class="brand grow gt" style="font-size:1.35rem">Miccia</div><button class="btn btn-sm" data-act="amode" data-v="login">Accedi</button></header>
-    <section class="lhero"><div class="logo huge"><i></i></div><span class="pill">12 € una volta sola · per sempre</span><h1>Messaggi che <span class="gt">esplodono</span><br>dopo un minuto</h1>
+    <section class="lhero"><div class="logo huge"><i></i></div><span class="pill">12 € + IVA una volta sola · per sempre</span><h1>Messaggi che <span class="gt">esplodono</span><br>dopo un minuto</h1>
       <p>Scrivi, manda foto, vocali e video. Chi li riceve ha 60 secondi dall'apertura: poi spariscono per sempre, anche dai nostri server.</p>
       <div class="cta"><button class="btn btn-pri" data-act="amode" data-v="signup">Crea il tuo account</button><button class="btn" data-act="amode" data-v="login">Ho già un account</button></div></section>
     <section class="lsec"><div class="lgrid">
@@ -141,8 +144,8 @@ function vLanding() {
       <li><b>Scegli a chi scrivere</b><span>Cerca la persona per nome e manda testo, foto, video, vocale o file.</span></li>
       <li><b>Il messaggio resta sigillato</b><span>Nemmeno tu puoi rivederlo. Finché non viene aperto puoi ritirarlo.</span></li>
       <li><b>All'apertura parte la miccia</b><span>60 secondi per leggerlo tenendo premuto. Poi esplode, per sempre.</span></li></ol></section>
-    <section class="lsec"><div class="price"><h2>Un solo pagamento</h2><div class="big gt" style="margin:12px 0 4px">12 €</div><div class="muted">oppure 15 $ · una tantum, nessun abbonamento</div>
-      <ul><li>Messaggi, foto, vocali e video senza limiti</li><li>Schermo protetto dalle catture</li><li>Assistenza dentro l'app</li><li>Pagamento sicuro con Stripe</li></ul>
+    <section class="lsec"><div class="price"><h2>Un solo pagamento</h2><div class="big gt" style="margin:12px 0 4px">12 €</div><div class="muted">+ IVA in Europa · 18 $ nel resto del mondo<br>una tantum, nessun abbonamento</div>
+      <ul><li>Messaggi, foto, vocali e video senza limiti</li><li>Schermo protetto dalle catture</li><li>Assistenza dentro l'app</li><li>Pagamento sicuro con Stripe e fattura per email</li></ul>
       <button class="btn btn-pri btn-block" data-act="amode" data-v="signup">Inizia adesso</button></div></section>
     <section class="lsec"><h2>Domande frequenti</h2>${FAQ.map(([q, a]) => `<details class="faq"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</section>
     <footer class="lfoot"><button class="lnk small" data-act="privacy">Privacy (GDPR)</button> · <button class="lnk small" data-act="cookie">Cookie</button> · <button class="lnk small" data-act="terms">Condizioni</button><br>
@@ -151,18 +154,27 @@ function vLanding() {
 
 /* ===== attivazione dell'accesso (pagamento una tantum con Stripe) ===== */
 function vPay() {
-  const me = S.me;
+  const me = S.me, w = me.region === "world", bl = me.billing || {}, iso = bl.country_iso || (w ? "US" : "IT");
   return `<div class="auth"><div class="hero"><div class="logo big"><i></i></div><h1 class="gt" style="font-size:2rem">Ciao ${esc(me.name)}!</h1><p class="muted">Manca solo un passo per entrare.</p></div>
-    <div class="box price"><h2>Attiva Miccia</h2><div class="big gt" style="margin:12px 0 4px">${fmtPrice(me.price_eur, "eur")}</div><div class="muted">oppure ${fmtPrice(me.price_usd, "usd")} · una volta sola, per sempre</div>
-      <ul><li>Nessun abbonamento, nessun rinnovo</li><li>Messaggi, foto, vocali e video senza limiti</li><li>Pagamento sicuro con carta su Stripe</li></ul>
+    <div class="box price"><h2>Attiva Miccia</h2>
+      <div class="seg" style="margin:14px 0 6px"><button type="button" class="${w ? "" : "on"}" data-act="preg" data-v="eu">Europa · €</button><button type="button" class="${w ? "on" : ""}" data-act="preg" data-v="world">Resto del mondo · $</button></div>
+      <div class="big gt" style="margin:12px 0 4px">${w ? fmtPrice(me.usd, "usd") : fmtPrice(me.gross_eur, "eur")}</div>
+      <div class="muted">${w ? "senza IVA · una volta sola, per sempre" : `${fmtPrice(me.net_eur, "eur")} + IVA ${me.vat_rate}% · una volta sola, per sempre`}</div>
+      <ul><li>Nessun abbonamento, nessun rinnovo</li><li>Messaggi, foto, vocali e video senza limiti</li><li>Pagamento sicuro con carta su Stripe</li><li>Fattura per email subito dopo</li></ul>
+      <div style="text-align:left"><h3 style="margin:6px 0 10px">Dati per la fattura</h3>
+        <label class="f"><span>Nome e cognome o ragione sociale</span><input class="in" id="bn" maxlength="120" autocomplete="name" value="${esc(bl.name || "")}"></label>
+        <label class="f"><span>Indirizzo</span><input class="in" id="bs" maxlength="160" autocomplete="street-address" value="${esc(bl.street || "")}"></label>
+        <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><label class="f" style="width:38%"><span>CAP</span><input class="in" id="bz" maxlength="16" autocomplete="postal-code" value="${esc(bl.postal_code || "")}"></label><label class="f grow"><span>Città</span><input class="in" id="bc" maxlength="80" autocomplete="address-level2" value="${esc(bl.city || "")}"></label></div>
+        <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><label class="f grow"><span>Paese</span><select class="in" id="bco">${PAESI.map(([c, n]) => `<option value="${c}" ${c === iso ? "selected" : ""}>${n}</option>`).join("")}</select></label><label class="f" style="width:30%"><span>Provincia</span><input class="in" id="bp" maxlength="4" placeholder="GE" value="${esc(bl.province || "")}"></label></div>
+        <label class="f"><span>Codice fiscale o partita IVA (facoltativo)</span><input class="in" id="bt" maxlength="20" autocapitalize="characters" spellcheck="false" value="${esc(bl.vat_number || bl.tax_code || "")}"></label></div>
       <label class="chk" style="text-align:left"><input type="checkbox" id="payok"><span>Chiedo l'attivazione immediata del servizio e so che, una volta attivato, non potrò più esercitare il diritto di recesso (<button type="button" class="lnk" style="padding:0" data-act="terms">condizioni</button>).</span></label>
-      <button class="btn btn-pri btn-block" data-act="pay">Paga e attiva</button>
+      <button class="btn btn-pri btn-block" data-act="pay">Paga ${w ? fmtPrice(me.usd, "usd") : fmtPrice(me.gross_eur, "eur")} e attiva</button>
       <button class="btn btn-block" style="margin-top:10px" data-act="paid">Ho già pagato</button></div>
     <p class="small muted" style="margin-top:16px;text-align:center">Accesso come ${esc(me.email)} · <button class="lnk small" data-act="logout">Esci</button></p></div>`;
 }
 async function checkPaid(session_id) {
   toast("Controllo il pagamento…");
-  try { await api("verifica", session_id ? { session_id } : {}); await loadMe(); S.view = "chats"; render(); if (S.me && S.me.access) { boom(innerWidth / 2, innerHeight / 2.4, true); toast("Pagamento ricevuto: benvenuto su Miccia!"); loadChats().catch(() => {}); } }
+  try { await api("verifica", session_id ? { session_id } : {}); await loadMe(); S.view = "chats"; render(); if (S.me && S.me.access) { boom(innerWidth / 2, innerHeight / 2.4, true); toast("Pagamento ricevuto: benvenuto su Miccia! La fattura ti arriva per email."); loadChats().catch(() => {}); } }
   catch (e) { fail(e); }
 }
 
@@ -201,6 +213,7 @@ function vAuth() {
       ${f === "signup" ? `<label class="f"><span>Il tuo nome (lo vedranno gli altri)</span><input class="in" id="sn" maxlength="40" autocomplete="name" required></label>` : ""}
       <label class="f"><span>Email</span><input class="in" id="se" type="${f === "login" ? "text" : "email"}" inputmode="email" autocomplete="${f === "login" ? "username" : "email"}" autocapitalize="off" spellcheck="false" required></label>
       ${f !== "forgot" ? `<label class="f"><span>Password${f === "signup" ? " (almeno 8 caratteri)" : ""}</span><input class="in" id="sp" type="password" autocomplete="${f === "signup" ? "new-password" : "current-password"}" required></label>` : ""}
+      ${f === "signup" ? `<label class="f" style="margin-bottom:6px"><span>Dove ti trovi?</span></label><div class="seg"><button type="button" class="${S.region === "eu" ? "on" : ""}" data-act="sreg" data-v="eu">Europa · €</button><button type="button" class="${S.region === "world" ? "on" : ""}" data-act="sreg" data-v="world">Resto del mondo · $</button></div>` : ""}
       ${f === "signup" ? `<label class="chk"><input type="checkbox" id="spr"><span>Ho letto l'<button type="button" class="lnk" style="padding:0" data-act="privacy">informativa sulla privacy</button> e accetto le <button type="button" class="lnk" style="padding:0" data-act="terms">condizioni d'uso e di vendita</button>.</span></label>` : ""}
       <button class="btn btn-pri btn-block" data-act="${f}">${f === "login" ? "Entra" : f === "signup" ? "Crea il mio account" : "Mandami il link"}</button>
     </form>
@@ -257,17 +270,25 @@ function vProfile() {
       <p class="small" style="text-align:center;margin:12px 0 0"><button class="lnk small" data-act="privacy">Privacy</button> · <button class="lnk small" data-act="cookie">Cookie</button> · <button class="lnk small" data-act="terms">Condizioni</button></p>
       ${me.is_admin ? "" : `<button class="btn btn-bad btn-block btn-sm" style="margin-top:12px" data-act="delme">Elimina il mio account</button>`}</div></div>` + nav();
 }
+function funnelHtml() {   // a che punto è ogni iscrizione: registrato → email confermata → entrato → pagato → fattura
+  const a = S.admin, f = (a && a.funnel) || []; if (!f.length) return `<div class="card" style="margin-bottom:14px"><h2>Iscrizioni in tempo reale</h2><p class="muted small" style="margin:8px 0 0">Ancora nessuna iscrizione negli ultimi 30 giorni.</p></div>`;
+  const step = (on, l, bad) => `<span class="st ${on ? "on" : bad ? "bad" : ""}">${on ? "✓" : bad ? "!" : "·"} ${l}</span>`;
+  return `<div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><h2>Iscrizioni in tempo reale</h2><span class="tiny muted"><i class="live"></i> aggiornato ${hhmm(a.now)}</span></div>
+    ${f.slice(0, 30).map(x => `<div class="frow"><div class="row" style="justify-content:space-between;gap:6px"><b>${esc(x.name || "—")}</b><span class="tiny muted">${fmtDT(x.created_at)} · ${x.region === "world" ? "$" : "€"}</span></div><div class="tiny muted" style="word-break:break-all">${esc(x.email)}</div>
+      <div class="fsteps">${step(true, "Registrato")}${step(x.confirmed, "Email confermata")}${step(x.entered, "Entrato")}${x.free && !x.paid_at ? step(true, "Gratuito") : step(!!x.paid_at, "Pagato")}${x.free && !x.paid_at ? "" : step(x.invoiced, "Fattura", !!x.paid_at && !x.invoiced)}</div></div>`).join("")}</div>`;
+}
 function adminHtml() {
   const a = S.admin; if (!a) return `<div class="empty"><span class="spin"></span></div>`;
   const s = a.stats, q = S.aq.toLowerCase(), us = a.users.filter(u => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
   const money = [s.incasso_eur ? fmtPrice(s.incasso_eur, "eur") : "", s.incasso_usd ? fmtPrice(s.incasso_usd, "usd") : ""].filter(Boolean).join(" + ") || "0 €";
-  const pay = u => u.staff ? "" : u.paid_at ? `<span class="tag g">pagato ${fmtPrice(u.paid_amount || 0, u.paid_currency)}</span>` : u.free ? `<span class="tag">gratuito</span>` : `<span class="tag r">non ha pagato</span>`;
-  return `<div class="stats">${[["iscritti", "Iscritti"], ["online", "In linea"], ["nuovi_7g", "Nuovi in 7 giorni"], ["paganti", "Hanno pagato"], ["gratuiti", "Gratuiti"], ["da_pagare", "Devono pagare"], ["in_attesa", "Messaggi sigillati"], ["in_fiamme", "In fiamme"], ["bloccati", "Sospesi"]].map(([k, l], i) => `<div style="animation-delay:${i * 50}ms"><b class="gt">${s[k]}</b><span>${l}</span></div>`).join("")}</div>
+  const pay = u => u.staff ? "" : u.paid_at ? `<span class="tag g">pagato ${fmtPrice(u.paid_amount || 0, u.paid_currency)}</span>${u.invoiced ? `<span class="tag g">fattura ${esc(u.invoice_number || "")}</span>` : `<span class="tag r">fattura da fare</span>`}` : u.free ? `<span class="tag">gratuito</span>` : `<span class="tag r">non ha pagato</span>`;
+  return `<div id="afun">${funnelHtml()}</div><div class="stats" id="astats">${[["iscritti", "Iscritti"], ["online", "In linea"], ["nuovi_7g", "Nuovi in 7 giorni"], ["paganti", "Hanno pagato"], ["gratuiti", "Gratuiti"], ["da_pagare", "Devono pagare"], ["in_attesa", "Messaggi sigillati"], ["in_fiamme", "In fiamme"], ["bloccati", "Sospesi"]].map(([k, l], i) => `<div style="animation-delay:${i * 50}ms"><b class="gt">${s[k]}</b><span>${l}</span></div>`).join("")}</div>
     <p class="tiny muted">Incassato: <b>${money}</b>. I messaggi non sono leggibili nemmeno da qui: vedi solo quanti ce ne sono.</p>
-    <details class="faq" ${a.config.pay_link ? "" : "open"}><summary>Pagamenti ${a.config.pay_link ? "· attivi" : "· da collegare"}</summary><div style="padding:0 16px 16px">
-      <label class="f"><span>Link di pagamento Stripe (Payment Link)</span><input class="in" id="apl" value="${esc(a.config.pay_link)}" placeholder="https://buy.stripe.com/…" autocomplete="off" spellcheck="false"></label>
-      <button class="btn btn-pri btn-sm" data-act="acfg">Salva il link</button>
-      <p class="tiny muted" style="margin:10px 0 0">Il link deve portare dopo il pagamento a <b style="-webkit-user-select:text;user-select:text">https://www.micioshop.com/?pagato={CHECKOUT_SESSION_ID}</b>. Chi si iscrive entra solo quando Stripe conferma il pagamento.</p></div></details>
+    <details class="faq" ${a.config.pay_link && a.config.pay_link_usd ? "" : "open"}><summary>Pagamenti ${a.config.pay_link && a.config.pay_link_usd ? "· attivi" : "· da collegare"}</summary><div style="padding:0 16px 16px">
+      <label class="f"><span>Link Stripe in euro · ${fmtPrice(a.config.gross_eur, "eur")} (${fmtPrice(a.config.net_eur, "eur")} + IVA)</span><input class="in" id="apl" value="${esc(a.config.pay_link)}" placeholder="https://buy.stripe.com/…" autocomplete="off" spellcheck="false"></label>
+      <label class="f"><span>Link Stripe in dollari · ${fmtPrice(a.config.usd, "usd")}</span><input class="in" id="aplu" value="${esc(a.config.pay_link_usd)}" placeholder="https://buy.stripe.com/…" autocomplete="off" spellcheck="false"></label>
+      <button class="btn btn-pri btn-sm" data-act="acfg">Salva i link</button>
+      <p class="tiny muted" style="margin:10px 0 0">I due link devono portare dopo il pagamento a <b style="-webkit-user-select:text;user-select:text">https://www.micioshop.com/?pagato={CHECKOUT_SESSION_ID}</b>. Chi si iscrive entra solo quando Stripe conferma il pagamento.</p></div></details>
     <details class="faq"><summary>Nuovo account gratuito</summary><div style="padding:0 16px 16px">
       <label class="f"><span>Nome</span><input class="in" id="an" maxlength="40" autocomplete="off"></label><label class="f"><span>Email</span><input class="in" id="ae" type="email" autocomplete="off" autocapitalize="off"></label>
       <label class="f"><span>Password provvisoria (facoltativa)</span><input class="in" id="ap" autocomplete="off" placeholder="Vuota = gli arriva la mail per sceglierla"></label>
@@ -275,7 +296,7 @@ function adminHtml() {
     ${us.map(u => `<div class="urow ${u.blocked ? "blk" : ""}"><div class="row">${avatar(u, "sm")}<div class="grow"><b>${esc(u.name)}</b>${u.staff ? `<span class="tag">staff</span>` : ""}${pay(u)}${u.blocked ? `<span class="tag r">sospeso</span>` : ""}${u.confirmed === false ? `<span class="tag r">email non confermata</span>` : ""}
         <div class="small muted" style="word-break:break-all;-webkit-user-select:text;user-select:text">${esc(u.email)}</div><div class="tiny muted">Iscritto il ${fmtD(u.created_at)} · visto ${u.online ? "adesso" : fmtD(u.last_seen)} · ${u.chats} chat · ${u.pending} in sospeso</div></div></div>
       <div class="acts">${u.id === S.me.id ? "" : `<button class="btn btn-sm" data-act="open" data-id="${u.id}">Scrivi</button>`}<button class="btn btn-sm" data-act="aren" data-id="${u.id}">Rinomina</button>
-        ${u.staff ? "" : `<button class="btn btn-sm" data-act="apass" data-id="${u.id}">Mail nuova password</button>${u.paid_at ? "" : `<button class="btn btn-sm" data-act="afree" data-id="${u.id}">${u.free ? "Togli gratuito" : "Rendi gratuito"}</button>`}<button class="btn btn-sm" data-act="ablock" data-id="${u.id}">${u.blocked ? "Riattiva" : "Sospendi"}</button><button class="btn btn-sm btn-bad" data-act="adel" data-id="${u.id}">Elimina</button>`}</div></div>`).join("") || `<div class="empty">Nessun iscritto trovato.</div>`}`;
+        ${u.staff ? "" : `<button class="btn btn-sm" data-act="apass" data-id="${u.id}">Mail nuova password</button>${u.paid_at && !u.invoiced ? `<button class="btn btn-sm" data-act="afat" data-id="${u.id}">Fai la fattura</button>` : ""}${u.paid_at ? "" : `<button class="btn btn-sm" data-act="afree" data-id="${u.id}">${u.free ? "Togli gratuito" : "Rendi gratuito"}</button>`}<button class="btn btn-sm" data-act="ablock" data-id="${u.id}">${u.blocked ? "Riattiva" : "Sospendi"}</button><button class="btn btn-sm btn-bad" data-act="adel" data-id="${u.id}">Elimina</button>`}</div></div>`).join("") || `<div class="empty">Nessun iscritto trovato.</div>`}`;
 }
 const vAdmin = () => topBar("Tecnico") + `<div class="scroll"><div class="search">${I.srch}<input class="in" id="aq" placeholder="Cerca per nome o email" value="${esc(S.aq)}" autocomplete="off"></div><div id="alist">${adminHtml()}</div></div>` + nav();
 
@@ -302,7 +323,9 @@ async function loadChats() {
   if (S.view === "chats") { const el = $("#list"), h = chatsHtml(); if (el && el._h !== h) { const first = el._h === undefined; el._h = h; if (!first) el.innerHTML = h.replace(/class="item /g, 'style="animation:none" class="item '); else el.innerHTML = h; } const n = $(".nav"); if (n) n.outerHTML = nav(); }
 }
 async function loadPeople() { S.people = await rpc("mi_directory", { p_q: S.q }); const el = $("#plist"); if (el) el.innerHTML = peopleHtml(); }
-async function loadAdmin() { S.admin = await rpc("mi_admin_users"); const el = $("#alist"); if (el) el.innerHTML = adminHtml(); }
+async function loadAdmin(light) { S.admin = await rpc("mi_admin_users"); const el = $("#alist"); if (!el) return;
+  if (light && $("#afun")) { $("#afun").innerHTML = funnelHtml(); const tmp = document.createElement("div"); tmp.innerHTML = adminHtml(); const ns = $("#astats", tmp), os = $("#astats"); if (ns && os) os.innerHTML = ns.innerHTML; return; }   // aggiornamento leggero: non tocca i campi che stai compilando
+  el.innerHTML = adminHtml(); }
 async function loadThread(first) {
   const oid = S.other.id, j = await rpc("mi_thread", { p_other: oid }); if (S.view !== "thread" || S.other.id !== oid) return;
   S.off = new Date(j.now).getTime() - Date.now(); const prev = S.msgs, el = $("#msgs"); S.other = j.other; S.msgs = j.messages;
@@ -318,7 +341,7 @@ async function loadThread(first) {
 }
 function explodeBubble(b) { const r = b.getBoundingClientRect(); b.classList.add("boom"); boom(r.left + r.width / 2, r.top + r.height / 2, false); }
 let ticking = false;
-async function tick() { if (!S.me || S.me.blocked || !S.me.access || document.hidden || ticking) return; ticking = true; try { if (S.view === "thread") await loadThread(); else if (S.view === "chats") await loadChats(); else if (S.view === "people") await loadPeople(); } catch (e) { if (/non attivo/i.test(errMsg(e))) { await loadMe().catch(() => {}); render(); } } ticking = false; }
+async function tick() { if (!S.me || S.me.blocked || !S.me.access || document.hidden || ticking) return; ticking = true; try { if (S.view === "thread") await loadThread(); else if (S.view === "chats") await loadChats(); else if (S.view === "people") await loadPeople(); else if (S.view === "admin") await loadAdmin(true); } catch (e) { if (/non attivo/i.test(errMsg(e))) { await loadMe().catch(() => {}); render(); } } ticking = false; }
 setInterval(tick, 3500);
 setInterval(() => {   // micce: conto alla rovescia di ogni messaggio aperto
   for (const b of $$(".b[data-exp]")) { const s = secsLeft(b.dataset.exp), cd = $(".cd", b), f = $(".fuse i", b); if (cd) cd.textContent = Math.max(0, Math.ceil(s)); if (f) f.style.width = Math.max(0, s / 60 * 100) + "%";
@@ -424,9 +447,9 @@ function stopRec(send) {
 const OKBTN = `<button class="btn btn-pri btn-block" style="margin-top:14px" data-act="sheetx">Ho capito</button>`;
 const PRIVACY = `<div class="legal"><h2>Informativa sulla privacy (GDPR)</h2><p class="tiny muted">Regolamento (UE) 2016/679 · aggiornata al 28 novembre 2026</p>
   <h3>Titolare del trattamento</h3><p>Myvikon S.r.l., P.IVA 02530810999, Via XX Settembre 3/5, 16121 Genova. Email: info@myvikon.it · PEC: myvikon@pec.it.</p>
-  <h3>Quali dati trattiamo</h3><p>Email, nome scelto, password (conservata cifrata), data di iscrizione e ultimo accesso, accettazione di questa informativa. Per chi paga: data, importo, valuta e codice del pagamento (mai i dati della carta, che restano a Stripe). I messaggi e gli allegati restano sui server solo fino all'esplosione: un minuto dopo l'apertura, oppure 7 giorni se nessuno li apre. Poi sono cancellati e non recuperabili.</p>
+  <h3>Quali dati trattiamo</h3><p>Email, nome scelto, password (conservata cifrata), data di iscrizione e ultimo accesso, accettazione di questa informativa. Per chi paga: i dati di fatturazione che inserisci (nome, indirizzo, eventuale codice fiscale o partita IVA), data, importo, valuta e codice del pagamento (mai i dati della carta, che restano a Stripe). I messaggi e gli allegati restano sui server solo fino all'esplosione: un minuto dopo l'apertura, oppure 7 giorni se nessuno li apre. Poi sono cancellati e non recuperabili.</p>
   <h3>Perché e su quale base</h3><p>Per fornirti il servizio di messaggistica e gestire il pagamento (esecuzione del contratto, art. 6.1.b), per la sicurezza del servizio (legittimo interesse, art. 6.1.f) e per gli obblighi fiscali legati al pagamento (obbligo di legge, art. 6.1.c). Nessuna pubblicità, nessuna profilazione, nessuna cessione a terzi.</p>
-  <h3>Chi può vederli</h3><p>Gli altri iscritti vedono solo il tuo nome, mai la tua email. L'assistenza vede nome, email, date e stato del pagamento, non il contenuto dei messaggi. Fornitori che trattano i dati per nostro conto: Supabase (database e archivio), GitHub Pages (pubblicazione del sito), Stripe Payments Europe Ltd. (pagamenti). Alcuni di questi fornitori possono trattare dati anche fuori dall'Unione Europea con le garanzie previste dal GDPR (clausole contrattuali standard).</p>
+  <h3>Chi può vederli</h3><p>Gli altri iscritti vedono solo il tuo nome, mai la tua email. L'assistenza vede nome, email, date e stato del pagamento, non il contenuto dei messaggi. Fornitori che trattano i dati per nostro conto: Supabase (database e archivio), GitHub Pages (pubblicazione del sito), Stripe Payments Europe Ltd. (pagamenti), Fatture in Cloud di TeamSystem S.p.A. (emissione e invio della fattura). Alcuni di questi fornitori possono trattare dati anche fuori dall'Unione Europea con le garanzie previste dal GDPR (clausole contrattuali standard).</p>
   <h3>Per quanto tempo</h3><p>I dati dell'account finché non lo elimini; i dati del pagamento per il tempo richiesto dalla legge fiscale (10 anni); i messaggi come indicato sopra.</p>
   <h3>I tuoi diritti</h3><p>Puoi accedere ai tuoi dati, correggerli, cancellarli, limitarne o opporti al trattamento e chiederne la portabilità. Nome e cancellazione dell'account si gestiscono dal Profilo; per il resto scrivi a info@myvikon.it. Puoi presentare reclamo al Garante per la protezione dei dati personali (www.garanteprivacy.it).</p>
   <h3>Età</h3><p>Il servizio è riservato a chi ha compiuto 18 anni.</p>${OKBTN}</div>`;
@@ -438,7 +461,7 @@ const COOKIE = `<div class="legal"><h2>Cookie policy</h2>
 const TERMS = `<div class="legal"><h2>Condizioni d'uso e di vendita</h2>
   <h3>Chi vende</h3><p>Myvikon S.r.l., P.IVA 02530810999, Via XX Settembre 3/5, 16121 Genova · info@myvikon.it · PEC myvikon@pec.it.</p>
   <h3>Il servizio</h3><p>Miccia è un servizio digitale di messaggistica in cui ogni messaggio viene cancellato un minuto dopo l'apertura. È riservato ai maggiorenni.</p>
-  <h3>Prezzo e pagamento</h3><p>L'accesso costa 12 € (IVA inclusa) oppure 15 $, da pagare una sola volta con carta tramite Stripe. Non ci sono abbonamenti né rinnovi. L'accesso si attiva subito dopo il pagamento e resta valido finché il servizio è attivo e l'account non viene eliminato.</p>
+  <h3>Prezzo e pagamento</h3><p>In Europa l'accesso costa 12 € + IVA 22% (14,64 € in totale); fuori dall'Europa costa 18 $ senza IVA. Si paga una sola volta con carta tramite Stripe e dopo il pagamento ricevi la fattura per email. Non ci sono abbonamenti né rinnovi. L'accesso si attiva subito dopo il pagamento e resta valido finché il servizio è attivo e l'account non viene eliminato.</p>
   <h3>Recesso</h3><p>Trattandosi di un servizio digitale attivato subito su tua richiesta espressa, con l'attivazione perdi il diritto di recesso previsto per gli acquisti a distanza (art. 59 del Codice del consumo). Se il pagamento è andato a buon fine ma l'accesso non si attiva, scrivi all'assistenza: lo attiviamo o ti rimborsiamo.</p>
   <h3>Regole d'uso</h3><p>Niente minacce, molestie, materiale illecito, spam o usi contrari alla legge. L'assistenza può sospendere o eliminare gli account che violano queste regole, senza rimborso.</p>
   <h3>Limiti del servizio</h3><p>Lo schermo protetto riduce il rischio che un messaggio venga catturato, ma nessuna app web può impedire una foto fatta con un altro dispositivo: non garantiamo che un contenuto non possa essere copiato da chi lo riceve. I file scaricati dal destinatario restano sul suo dispositivo. Il servizio è fornito senza garanzia di disponibilità continua.</p>
@@ -450,20 +473,25 @@ const ACT = {
   amode: el => { S.auth = el.dataset.v; S.sent = ""; S.land = false; render(); scrollTo(0, 0); },
   privacy: () => sheet(PRIVACY), cookie: () => sheet(COOKIE), terms: () => sheet(TERMS), sheetx: () => closeSheet(),
   home: () => { S.land = true; S.sent = ""; render(); },
-  pay: () => { if (!$("#payok").checked) return toast("Spunta la casella per chiedere l'attivazione immediata", 1); if (!S.me.pay_link) return toast("I pagamenti non sono ancora attivi: riprova più tardi", 1);
+  sreg: el => { S.region = el.dataset.v; $$("[data-act=sreg]").forEach(b => b.classList.toggle("on", b.dataset.v === S.region)); },
+  preg: async el => { await rpc("mi_region", { p_region: el.dataset.v }); await loadMe(); render(); },
+  pay: async () => { const co = $("#bco"), t = $("#bt").value.replace(/\s/g, "").toUpperCase(), isVat = /^([A-Z]{2})?\d{8,12}$/.test(t);
+    await rpc("mi_billing", { p: { name: $("#bn").value, street: $("#bs").value, postal_code: $("#bz").value, city: $("#bc").value, province: $("#bp").value, country: co.options[co.selectedIndex].text, country_iso: co.value === "XX" ? "" : co.value, tax_code: isVat ? "" : t, vat_number: isVat ? t : "" } });
+    if (!$("#payok").checked) return toast("Spunta la casella per chiedere l'attivazione immediata", 1); if (!S.me.pay_link) return toast("I pagamenti non sono ancora attivi: riprova più tardi", 1);
     location.href = S.me.pay_link + (S.me.pay_link.includes("?") ? "&" : "?") + "client_reference_id=" + S.me.id + "&locale=it"; },
   paid: () => checkPaid(),
   botq: el => botAsk(FAQ[+el.dataset.i][0]), botsend: () => { const t = $("#btx"); botAsk(t.value); t.value = ""; },
   anew: async () => { const n = $("#an").value.trim(), e = $("#ae").value.trim().toLowerCase(), p = $("#ap").value; if (n.length < 2) return toast("Scrivi il nome", 1); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return toast("Email non valida", 1);
     const r = await api("crea_utente", { name: n, email: e, password: p }); toast(p ? "Account gratuito creato: comunicagli la password" : r.mail ? "Account creato: gli è arrivata la mail per scegliere la password" : "Account creato, ma la mail non è partita: usa «Mail nuova password»"); await loadAdmin(); },
-  acfg: async () => { await rpc("mi_admin_config", { p: { pay_link: $("#apl").value.trim() } }); toast("Link di pagamento salvato"); await loadAdmin(); },
+  acfg: async () => { await rpc("mi_admin_config", { p: { pay_link: $("#apl").value.trim(), pay_link_usd: $("#aplu").value.trim() } }); toast("Link di pagamento salvati"); await loadAdmin(); },
+  afat: async el => { el.disabled = true; try { const r = await api("fattura", { id: el.dataset.id }); toast(r.gia ? "La fattura c'era già" : "Fattura " + (r.numero || "") + " creata" + (r.email ? " e inviata" : "")); } catch (e) { fail(e); } await loadAdmin(); },
   afree: async el => { const u = S.admin.users.find(x => x.id === el.dataset.id); await rpc("mi_admin_save", { p_id: u.id, p: { free: !u.free } }); toast(u.free ? "Accesso gratuito tolto" : "Accesso gratuito attivato"); await loadAdmin(); },
   login: async el => { const u = $("#se").value.trim(), p = $("#sp").value; if (!u || !p) return toast("Scrivi email e password", 1); authBusy(el, true);
     const { error } = await sb.auth.signInWithPassword({ email: u.includes("@") ? u.toLowerCase() : `${u.toLowerCase()}@${STAFF_DOMAIN}`, password: p }); if (error) { authBusy(el, false); return fail(error); }
     try { await loadMe(); } catch (e) { authBusy(el, false); return fail(e); } S.view = "chats"; render(); if (S.me && !S.me.blocked && S.me.access) loadChats().catch(() => {}); },
   signup: async el => { const n = $("#sn").value.trim(), e = $("#se").value.trim().toLowerCase(), p = $("#sp").value;
     if (n.length < 2) return toast("Scrivi il tuo nome", 1); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return toast("Email non valida", 1); if (p.length < 8) return toast("La password deve avere almeno 8 caratteri", 1); if (!$("#spr").checked) return toast("Per iscriverti accetta l'informativa sulla privacy", 1);
-    authBusy(el, true); const { data, error } = await sb.auth.signUp({ email: e, password: p, options: { data: { name: n, privacy: true, app: "miccia" }, emailRedirectTo: location.origin + "/" } }); authBusy(el, false);
+    authBusy(el, true); const { data, error } = await sb.auth.signUp({ email: e, password: p, options: { data: { name: n, privacy: true, app: "miccia", region: S.region }, emailRedirectTo: location.origin + "/" } }); authBusy(el, false);
     if (error) return fail(error); if (data.user && data.user.identities && data.user.identities.length === 0) return toast("Questa email è già registrata: accedi", 1);
     if (data.session) { await loadMe(); S.view = "chats"; render(); if (S.me && S.me.access) loadChats().catch(() => {}); return; }
     S.sent = `Ti abbiamo mandato un link a <b>${esc(e)}</b>. Aprilo per attivare l'account, poi torna qui ed entra. Se non lo trovi guarda nello spam.`; render(); },
