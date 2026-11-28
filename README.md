@@ -1,6 +1,6 @@
-# Miccia (ex MicioShop)
+# SunMex (ex MicioShop)
 
-> **Dal 28/11/2026 www.micioshop.com è «Miccia», un'app di messaggi che esplodono un minuto dopo l'apertura.** Guida: [docs/MICCIA.md](docs/MICCIA.md). Versioni precedenti del sito nei rami `studio-vocale`, `negozio-felpe` e `modello-pet-shop`: il resto di questa pagina descrive il vecchio negozio e resta solo come memoria.
+> **Dal 28/11/2026 www.micioshop.com è «SunMex», un'app di messaggi che esplodono un minuto dopo l'apertura.** Guida: [docs/MICCIA.md](docs/MICCIA.md). Versioni precedenti del sito nei rami `studio-vocale`, `negozio-felpe` e `modello-pet-shop`: il resto di questa pagina descrive il vecchio negozio e resta solo come memoria.
 
 Negozio online di cibo, lettiera e snack per **gatti** (con una piccola sezione **cane**), con **consegna in casa fatta da noi col furgone** in sei comuni del Tigullio: Recco, Santa Margherita Ligure, Rapallo, Chiavari, Lavagna e Sestri Levante. Abbonamento che si rinnova da solo, giri fissi per comune, area staff per titolare e autisti.
 

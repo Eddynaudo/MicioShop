@@ -1,5 +1,5 @@
 "use strict";
-/* Miccia · messaggi che esplodono un minuto dopo l'apertura.
+/* SunMex · messaggi che esplodono un minuto dopo l'apertura.
    Il contenuto di un messaggio non arriva mai al telefono prima dell'apertura: lo consegna il database (mi_open) e da lì parte il minuto.
    Un sito non può impedire del tutto screenshot e foto: qui il messaggio si vede solo tenendo premuto, a strisce alternate,
    con il nome di chi guarda in filigrana, e si oscura appena si esce dall'app. */
@@ -8,15 +8,35 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 const STAFF_DOMAIN = "micioshop.app";
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 
+/* ===== lingua: italiano o inglese (scelta salvata sul dispositivo; la prima volta decide la lingua del browser) ===== */
+const LANG = (() => { let l = null; try { l = localStorage.getItem("mi_lang"); } catch (e) { /* memoria non disponibile */ } return l === "en" || l === "it" ? l : /^it\b/i.test(navigator.language || "it") ? "it" : "en"; })();
+const EN = LANG === "en" && window.EN ? window.EN : null, LOC = EN ? "en-GB" : "it-IT";
+document.documentElement.lang = EN ? "en" : "it"; if (EN) document.title = "SunMex · messages that explode";
+/* in inglese ogni testo che compare a schermo passa da qui: voce identica nel dizionario, poi le regole con parti variabili, poi i pezzi separati da « · » */
+function tr(s) {
+  if (!EN) return s; const k = s.replace(/\s+/g, " ").trim(); if (!k || !/[A-Za-zÀ-ÿ]/.test(k)) return s;
+  const one = x => { if (Object.prototype.hasOwnProperty.call(EN.D, x)) return EN.D[x]; for (const [r, t] of EN.R) if (r.test(x)) return x.replace(r, t); return null; };
+  let o = one(k); if (o === null && k.includes(" · ")) { let hit = false; o = k.split(" · ").map(x => { const y = one(x.trim()); if (y !== null) hit = true; return y === null ? x : y; }).join(" · "); if (!hit) o = null; }
+  if (o === null) { if (window.__miss) window.__miss.add(k); return s; }
+  return (/^\s/.test(s) ? " " : "") + o + (/\s$/.test(s) ? " " : "");
+}
+if (EN) (() => {
+  const txt = n => { const p = n.parentElement; if (!p || p.closest("[data-ni],script,style")) return; const v = n.nodeValue, o = tr(v); if (o !== v) n.nodeValue = o; };
+  const att = e => { for (const a of ["placeholder", "aria-label", "alt"]) { const v = e.getAttribute(a); if (v) { const o = tr(v); if (o !== v) e.setAttribute(a, o); } } };
+  const walk = root => { if (root.nodeType === 3) return txt(root); if (root.nodeType !== 1 || root.closest("[data-ni]")) return; att(root); const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let n; while ((n = w.nextNode())) n.nodeType === 3 ? txt(n) : att(n); };
+  new MutationObserver(ms => { for (const m of ms) { if (m.type === "characterData") txt(m.target); else m.addedNodes.forEach(walk); } }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  walk(document.body);
+})();
+
 /* ===== utilità ===== */
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const digits = v => String(v ?? "").replace(/\D/g, "");
 const mmss = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
-const hhmm = d => new Date(d).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
-const fmtDT = d => new Date(d).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const fmtD = d => d ? new Date(d).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "2-digit" }) : "mai";
-const kb = n => n > 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+const hhmm = d => new Date(d).toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit" });
+const fmtDT = d => new Date(d).toLocaleString(LOC, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const fmtD = d => d ? new Date(d).toLocaleDateString(LOC, { day: "numeric", month: "short", year: "2-digit" }) : "mai";
+const kb = n => n > 1048576 ? (n / 1048576).toFixed(1).replace(".", EN ? "." : ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 const uuid = () => crypto.randomUUID ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => ((Math.random() * 16) | (c === "y" ? 8 : 0)).toString(16));
 const IT = [[/Invalid login credentials/i, "Email o password non corretti"], [/Email not confirmed/i, "Devi prima confermare l'email: apri il link che ti abbiamo mandato"], [/User already registered/i, "Questa email è già registrata: accedi"],
   [/Password should be at least/i, "La password deve avere almeno 8 caratteri"], [/rate limit|security purposes/i, "Troppi tentativi: aspetta un minuto e riprova"], [/Failed to fetch|NetworkError|Load failed/i, "Connessione assente: controlla la rete e riprova"],
@@ -108,8 +128,8 @@ function subscribe() { try { if (chan) sb.removeChannel(chan); chan = sb.channel
 })();
 
 /* ===== domande frequenti: le stesse nella home e nella guida dentro l'app ===== */
-const FAQ = [
-  ["Che cos'è Miccia?", "È un'app di messaggi privati. Ogni messaggio resta sigillato finché chi lo riceve non lo apre; da quel momento ha un minuto di vita, poi esplode e viene cancellato per sempre.", "cos cosa miccia app serve"],
+const FAQ_IT = [
+  ["Che cos'è SunMex?", "È un'app di messaggi privati. Ogni messaggio resta sigillato finché chi lo riceve non lo apre; da quel momento ha un minuto di vita, poi esplode e viene cancellato per sempre.", "cos cosa miccia app serve"],
   ["Come funziona il minuto?", "Quando il destinatario tocca un messaggio sigillato parte la miccia: 60 secondi. Può chiuderlo e riaprirlo, ma il tempo non si ferma e non si allunga. Allo scadere il messaggio viene cancellato dai nostri server, allegati compresi, e non è recuperabile da nessuno.", "minuto secondi esplode esplosione scade dura cancella timer miccia"],
   ["Si possono fare screenshot o foto?", "Lo schermo è protetto: il messaggio si vede solo tenendo premuto il dito, appare a strisce che si alternano velocissime (uno screenshot ne cattura circa metà), porta in filigrana nome ed email di chi sta guardando e si oscura appena esci dall'app. Sul computer, il tasto di cattura lo fa esplodere subito. Nessuna app web può però impedire del tutto una foto scattata con un altro telefono: per questo c'è la filigrana.", "screenshot foto cattura schermo fotografare protezione sicuro stamp registra"],
   ["Cosa posso mandare?", "Testi, foto, video, messaggi vocali e file fino a 25 MB. Tutto esplode un minuto dopo l'apertura. Attenzione ai file: se chi lo riceve lo scarica, quella copia resta sul suo dispositivo.", "mandare inviare foto video vocale audio file allegato allegati"],
@@ -117,22 +137,24 @@ const FAQ = [
   ["Posso ritirare un messaggio?", "Sì, finché non è stato aperto: tocca «Ritira» sotto il messaggio e sparisce senza che nessuno lo legga.", "ritirare ritiro annullare cancellare sbagliato eliminare messaggio"],
   ["E se non viene mai aperto?", "Un messaggio non aperto viene cancellato da solo dopo 7 giorni.", "mai aperto non apre giorni scade sette"],
   ["Quanto costa?", "In Europa 12 € + IVA (14,64 € in tutto); nel resto del mondo 18 $. Si paga una volta sola: niente abbonamento, niente rinnovi. Il pagamento avviene con carta sulla pagina sicura di Stripe, l'accesso si attiva subito e la fattura ti arriva per email.", "costa prezzo pagare pagamento euro dollari abbonamento gratis stripe carta iva fattura"],
-  ["Come trovo le persone?", "In «Persone» vedi i nomi di chi usa Miccia e puoi cercarli. Non serve il numero di telefono: conta il nome scelto all'iscrizione. La tua email non la vede nessuno.", "trovare persone contatti cercare numero telefono nome amici rubrica"],
+  ["Come trovo le persone?", "In «Persone» vedi i nomi di chi usa SunMex e puoi cercarli. Non serve il numero di telefono: conta il nome scelto all'iscrizione. La tua email non la vede nessuno.", "trovare persone contatti cercare numero telefono nome amici rubrica"],
   ["Come la installo sul telefono?", "Su iPhone apri il sito con Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Su Android apri il menu di Chrome e scegli «Installa app» o «Aggiungi a schermata Home». Si aprirà come una normale app.", "installare installo scaricare telefono home iphone android icona store"],
-  ["Ricevo le notifiche?", "Sì: installa Miccia sul telefono e in Profilo attiva «Notifiche». Ricevi un avviso quando arriva un messaggio, anche ad app chiusa; l'avviso non contiene mai il testo. Su iPhone le notifiche funzionano solo dopo aver aggiunto l'app alla schermata Home.", "notifiche notifica avviso suono avvisa push"],
+  ["Ricevo le notifiche?", "Sì: installa SunMex sul telefono e in Profilo attiva «Notifiche». Ricevi un avviso quando arriva un messaggio, anche ad app chiusa; l'avviso non contiene mai il testo. Su iPhone le notifiche funzionano solo dopo aver aggiunto l'app alla schermata Home.", "notifiche notifica avviso suono avvisa push"],
   ["Posso proteggerla con Face ID o impronta?", "Sì: in Profilo attiva «Face ID o impronta». Da quel momento, su quel telefono, l'app si apre solo con il tuo volto o la tua impronta, anche quando ci rientri dopo qualche secondo.", "face id impronta blocco bloccare volto biometria sblocco proteggere"],
   ["Ho dimenticato la password", "Nella schermata di accesso tocca «Password dimenticata?»: ricevi per email un link per sceglierne una nuova.", "password dimenticata dimenticato accesso entrare recuperare reset"],
   ["Come cambio nome o colore?", "Vai in Profilo: lì cambi il nome che vedono gli altri e il colore del tuo cerchio.", "nome colore profilo cambiare cambio avatar"],
   ["Come elimino il mio account?", "In Profilo tocca «Elimina il mio account»: spariscono per sempre profilo, conversazioni e messaggi. Il pagamento una tantum non è rimborsabile dopo l'attivazione.", "eliminare elimino account cancellare dati rimborso recesso"],
   ["Come contatto l'assistenza?", "In cima alle chat trovi sempre «Assistenza»: scrivici da lì. Anche quei messaggi esplodono dopo un minuto.", "assistenza aiuto help contatto contattare problema supporto umano"]
 ];
-const fmtPrice = (c, cur) => (c / 100).toLocaleString("it-IT", { minimumFractionDigits: c % 100 ? 2 : 0 }) + (cur === "usd" ? " $" : " €");
+const FAQ = EN ? EN.FAQ : FAQ_IT;
+const langBtn = cls => `<button type="button" class="${cls}" data-act="lang" data-ni>${EN ? "Italiano" : "English"}</button>`;
+const fmtPrice = (c, cur) => { const n = (c / 100).toLocaleString(LOC, { minimumFractionDigits: c % 100 ? 2 : 0 }); return EN ? (cur === "usd" ? "$" : "€") + n : n + (cur === "usd" ? " $" : " €"); };
 const PAESI = [["IT", "Italia"], ["AT", "Austria"], ["BE", "Belgio"], ["BG", "Bulgaria"], ["CY", "Cipro"], ["HR", "Croazia"], ["DK", "Danimarca"], ["EE", "Estonia"], ["FI", "Finlandia"], ["FR", "Francia"], ["DE", "Germania"], ["GR", "Grecia"], ["IE", "Irlanda"], ["LV", "Lettonia"], ["LT", "Lituania"], ["LU", "Lussemburgo"], ["MT", "Malta"], ["NL", "Paesi Bassi"], ["PL", "Polonia"], ["PT", "Portogallo"], ["CZ", "Repubblica Ceca"], ["RO", "Romania"], ["SK", "Slovacchia"], ["SI", "Slovenia"], ["ES", "Spagna"], ["SE", "Svezia"], ["HU", "Ungheria"],
   ["CH", "Svizzera"], ["GB", "Regno Unito"], ["NO", "Norvegia"], ["AL", "Albania"], ["US", "Stati Uniti"], ["CA", "Canada"], ["MX", "Messico"], ["BR", "Brasile"], ["AR", "Argentina"], ["AU", "Australia"], ["JP", "Giappone"], ["CN", "Cina"], ["IN", "India"], ["AE", "Emirati Arabi Uniti"], ["IL", "Israele"], ["TR", "Turchia"], ["ZA", "Sudafrica"], ["XX", "Altro paese"]];
 
 /* ===== home di presentazione ===== */
 function vLanding() {
-  return `<div class="land"><header class="lhead"><div class="logo sm"><i></i></div><div class="brand grow gt" style="font-size:1.35rem">Miccia</div><button class="btn btn-sm" data-act="amode" data-v="login">Accedi</button></header>
+  return `<div class="land"><header class="lhead"><div class="logo sm"><i></i></div><div class="brand grow gt" style="font-size:1.35rem">SunMex</div>${langBtn("lnk small")}<button class="btn btn-sm" data-act="amode" data-v="login">Accedi</button></header>
     <section class="lhero"><div class="logo huge"><i></i></div><span class="pill">12 € + IVA una volta sola · per sempre</span><h1>Messaggi che <span class="gt">esplodono</span><br>dopo un minuto</h1>
       <p>Scrivi, manda foto, vocali e video. Chi li riceve ha 60 secondi dall'apertura: poi spariscono per sempre, anche dai nostri server.</p>
       <div class="cta"><button class="btn btn-pri" data-act="amode" data-v="signup">Crea il tuo account</button><button class="btn" data-act="amode" data-v="login">Ho già un account</button></div></section>
@@ -150,14 +172,14 @@ function vLanding() {
       <button class="btn btn-pri btn-block" data-act="amode" data-v="signup">Inizia adesso</button></div></section>
     <section class="lsec"><h2>Domande frequenti</h2>${FAQ.map(([q, a]) => `<details class="faq"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</section>
     <footer class="lfoot"><button class="lnk small" data-act="privacy">Privacy (GDPR)</button> · <button class="lnk small" data-act="cookie">Cookie</button> · <button class="lnk small" data-act="terms">Condizioni</button><br>
-      Myvikon S.r.l. · P.IVA 02530810999 · Via XX Settembre 3/5, 16121 Genova<br>info@myvikon.it · PEC myvikon@pec.it</footer></div>`;
+      Myvikon S.r.l. · P.IVA 02530810999 · Via XX Settembre 3/5, 16121 Genova<br>info@sunmex.site · PEC myvikon@pec.it</footer></div>`;
 }
 
 /* ===== attivazione dell'accesso (pagamento una tantum con Stripe) ===== */
 function vPay() {
   const me = S.me, w = me.region === "world", bl = me.billing || {}, iso = bl.country_iso || (w ? "US" : "IT");
   return `<div class="auth"><div class="hero"><div class="logo big"><i></i></div><h1 class="gt" style="font-size:2rem">Ciao ${esc(me.name)}!</h1><p class="muted">Manca solo un passo per entrare.</p></div>
-    <div class="box price"><h2>Attiva Miccia</h2>
+    <div class="box price"><h2>Attiva SunMex</h2>
       <div class="seg" style="margin:14px 0 6px"><button type="button" class="${w ? "" : "on"}" data-act="preg" data-v="eu">Europa · €</button><button type="button" class="${w ? "on" : ""}" data-act="preg" data-v="world">Resto del mondo · $</button></div>
       <div class="big gt" style="margin:12px 0 4px">${w ? fmtPrice(me.usd, "usd") : fmtPrice(me.gross_eur, "eur")}</div>
       <div class="muted">${w ? "senza IVA · una volta sola, per sempre" : `${fmtPrice(me.net_eur, "eur")} + IVA ${me.vat_rate}% · una volta sola, per sempre`}</div>
@@ -175,23 +197,23 @@ function vPay() {
 }
 async function checkPaid(session_id) {
   toast("Controllo il pagamento…");
-  try { await api("verifica", session_id ? { session_id } : {}); await loadMe(); S.view = "chats"; render(); if (S.me && S.me.access) { boom(innerWidth / 2, innerHeight / 2.4, true); toast("Pagamento ricevuto: benvenuto su Miccia! La fattura ti arriva per email."); loadChats().catch(() => {}); setTimeout(onboarding, 2600); } }
+  try { await api("verifica", session_id ? { session_id } : {}); await loadMe(); S.view = "chats"; render(); if (S.me && S.me.access) { boom(innerWidth / 2, innerHeight / 2.4, true); toast("Pagamento ricevuto: benvenuto su SunMex! La fattura ti arriva per email."); loadChats().catch(() => {}); setTimeout(onboarding, 2600); } }
   catch (e) { fail(e); }
 }
 
 /* ===== guida: un piccolo bot che risponde alle domande sul funzionamento (tutto dentro l'app, senza server) ===== */
-const BOT = { name: "Guida Miccia", bot: true };
+const BOT = { name: "Guida SunMex", bot: true };
 function botAnswer(text) {
   const words = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(w => w.length > 2); let best = null, score = 0;
   for (const f of FAQ) { const keys = (f[2] + " " + f[0]).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); let n = 0; for (const w of words) if (keys.includes(w)) n += w.length > 4 ? 2 : 1; if (n > score) { score = n; best = f; } }
-  if (/^(ciao|salve|buongiorno|buonasera|hey|ehi)\b/i.test(text.trim()) && score < 2) return "Ciao! Sono la guida di Miccia. Chiedimi come funziona il minuto, cosa puoi mandare, quanto costa… oppure tocca una delle domande qui sotto.";
-  if (/grazie/i.test(text) && score < 2) return "Di niente! Se ti serve altro sono qui.";
+  if (/^(ciao|salve|buongiorno|buonasera|hey|ehi|hello|hi|good (morning|evening))\b/i.test(text.trim()) && score < 2) return "Ciao! Sono la guida di SunMex. Chiedimi come funziona il minuto, cosa puoi mandare, quanto costa… oppure tocca una delle domande qui sotto.";
+  if (/grazie|thank/i.test(text) && score < 2) return "Di niente! Se ti serve altro sono qui.";
   return best && score >= 2 ? best[1] : "Questa non la so. Prova con una delle domande qui sotto, oppure scrivi all'Assistenza: la trovi in cima alle chat e ti risponde una persona.";
 }
-const botHtml = () => S.bot.map(m => m.me ? `<div class="b botme">${esc(m.t)}</div>` : `<div class="b bot">${m.wait ? `<span class="dots"><i></i><i></i><i></i></span>` : esc(m.t)}</div>`).join("");
+const botHtml = () => S.bot.map(m => m.me ? `<div class="b botme" data-ni>${esc(m.t)}</div>` : `<div class="b bot">${m.wait ? `<span class="dots"><i></i><i></i><i></i></span>` : esc(m.t)}</div>`).join("");
 function vBot() {
-  if (!S.bot.length) S.bot.push({ t: `Ciao ${S.me.name}! Sono la guida di Miccia ☀️ Ti spiego come funziona l'app: tocca una domanda o scrivimela.` });
-  return `<header class="top"><button class="iconbtn" data-act="go" data-v="chats" aria-label="Indietro">${I.back}</button><span class="av sm bot">🤖</span><div class="grow"><b>Guida Miccia</b><div class="tiny muted">Risponde subito · non è una persona</div></div></header>
+  if (!S.bot.length) S.bot.push({ t: `Ciao ${S.me.name}! Sono la guida di SunMex ☀️ Ti spiego come funziona l'app: tocca una domanda o scrivimela.` });
+  return `<header class="top"><button class="iconbtn" data-act="go" data-v="chats" aria-label="Indietro">${I.back}</button><span class="av sm bot">🤖</span><div class="grow"><b>Guida SunMex</b><div class="tiny muted">Risponde subito · non è una persona</div></div></header>
     <div class="msgs" id="msgs">${botHtml()}</div><div class="chips">${FAQ.map((f, i) => `<button data-act="botq" data-i="${i}">${esc(f[0])}</button>`).join("")}</div>
     <div class="composer"><textarea class="in" id="btx" rows="1" maxlength="300" placeholder="Fai una domanda…"></textarea><button class="cbtn send" data-act="botsend" aria-label="Invia">${I.send}</button></div>`;
 }
@@ -214,13 +236,13 @@ const Dev = {
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); Dev.evt = e; });
 async function bioOn() {   // registra questo telefono: da qui in poi l'app si apre solo con Face ID o impronta
   if (!Dev.canBio() || !(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false))) throw new Error("Questo dispositivo non ha Face ID o impronta disponibili per il browser");
-  const c = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: "Miccia", id: location.hostname }, user: { id: new TextEncoder().encode(S.me.id), name: S.me.email, displayName: S.me.name },
+  const c = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: "SunMex", id: location.hostname }, user: { id: new TextEncoder().encode(S.me.id), name: S.me.email, displayName: S.me.name },
     pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }], authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" }, timeout: 60000, attestation: "none" } });
   LS.set(Dev.lockKey(), b64u(c.rawId));
 }
 async function bioAsk() { await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: location.hostname, allowCredentials: [{ type: "public-key", id: unb64u(LS.get(Dev.lockKey())) }], userVerification: "required", timeout: 60000 } }); }
 async function pushOn() {
-  if (!Dev.canPush()) throw new Error(Dev.ios() && !Dev.installed() ? "Su iPhone le notifiche funzionano solo dopo aver aggiunto Miccia alla schermata Home" : "Questo browser non supporta le notifiche");
+  if (!Dev.canPush()) throw new Error(Dev.ios() && !Dev.installed() ? "Su iPhone le notifiche funzionano solo dopo aver aggiunto SunMex alla schermata Home" : "Questo browser non supporta le notifiche");
   if (await Notification.requestPermission() !== "granted") throw new Error("Notifiche non consentite: attivale nelle impostazioni del telefono");
   const reg = await navigator.serviceWorker.ready, key = (await api("vapid")).key, sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(key) });
   await rpc("mi_push_save", { p_endpoint: sub.endpoint }); LS.set("mi_push", S.me.id);
@@ -228,19 +250,19 @@ async function pushOn() {
 async function pushOff() { try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) { await rpc("mi_push_off", { p_endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } } catch (e) { /* già spente */ } LS.set("mi_push", null); }
 const devRows = () => {
   const row = (ic, t, sub, btn) => `<div class="drow"><span class="dic">${ic}</span><div class="grow"><b>${t}</b><div class="small muted">${sub}</div></div>${btn}</div>`, done = `<span class="tag g">✓ attivo</span>`;
-  return row("📲", "Installa l'app", Dev.installed() ? "Miccia è installata su questo dispositivo." : Dev.ios() ? "In Safari tocca Condividi <b>⬆︎</b> e poi «Aggiungi alla schermata Home»." : Dev.evt ? "Aggiungila alla schermata Home: si apre come una vera app." : "Apri il menu del browser (⋮) e scegli «Installa app» o «Aggiungi a schermata Home».", Dev.installed() ? done : Dev.evt ? `<button class="btn btn-sm btn-pri" data-act="dinstall">Installa</button>` : "")
+  return row("📲", "Installa l'app", Dev.installed() ? "SunMex è installata su questo dispositivo." : Dev.ios() ? "In Safari tocca Condividi <b>⬆︎</b> e poi «Aggiungi alla schermata Home»." : Dev.evt ? "Aggiungila alla schermata Home: si apre come una vera app." : "Apri il menu del browser (⋮) e scegli «Installa app» o «Aggiungi a schermata Home».", Dev.installed() ? done : Dev.evt ? `<button class="btn btn-sm btn-pri" data-act="dinstall">Installa</button>` : "")
     + row("🔐", "Face ID o impronta", Dev.hasLock() ? "L'app si apre solo con il tuo volto o la tua impronta." : "Blocca l'app: per aprirla servirà il tuo volto o la tua impronta.", Dev.hasLock() ? `<button class="btn btn-sm" data-act="dbio" data-v="0">Togli</button>` : `<button class="btn btn-sm btn-pri" data-act="dbio" data-v="1">Attiva</button>`)
     + row("🔔", "Notifiche", Dev.hasPush() ? "Ricevi un avviso quando arriva un messaggio, anche ad app chiusa." : "Ricevi un avviso quando arriva un messaggio (mai il contenuto).", Dev.hasPush() ? `<button class="btn btn-sm" data-act="dpush" data-v="0">Spegni</button>` : `<button class="btn btn-sm btn-pri" data-act="dpush" data-v="1">Attiva</button>`);
 };
-function onboarding() { sheet(`<h2>Porta Miccia sul telefono</h2><p class="muted small" style="margin:6px 0 4px">Tre passi per usarla al meglio: installala, proteggila e attiva gli avvisi.</p><div id="devbox">${devRows()}</div><button class="btn btn-block" style="margin-top:14px" data-act="sheetx">Fatto</button>`); LS.set("mi_onb", "1"); }
+function onboarding() { sheet(`<h2>Porta SunMex sul telefono</h2><p class="muted small" style="margin:6px 0 4px">Tre passi per usarla al meglio: installala, proteggila e attiva gli avvisi.</p><div id="devbox">${devRows()}</div><button class="btn btn-block" style="margin-top:14px" data-act="sheetx">Fatto</button>`); LS.set("mi_onb", "1"); }
 const refreshDev = () => $$("#devbox").forEach(b => b.innerHTML = devRows());
-const vLock = () => `<div class="auth" style="justify-content:center"><div class="hero"><div class="logo big"><i></i></div><h1 class="gt" style="font-size:2rem">Miccia è bloccata</h1><p class="muted">Sblocca con Face ID o impronta.</p></div>
+const vLock = () => `<div class="auth" style="justify-content:center"><div class="hero"><div class="logo big"><i></i></div><h1 class="gt" style="font-size:2rem">SunMex è bloccata</h1><p class="muted">Sblocca con Face ID o impronta.</p></div>
   <div class="box" style="text-align:center"><button class="btn btn-pri btn-block" data-act="unlock">🔐 Sblocca</button><p class="small" style="margin-top:16px"><button class="lnk small" data-act="logout">Esci ed entra con la password</button></p></div></div>`;
 async function unlock(silent) { try { await bioAsk(); S.locked = false; render(); loadChats().catch(() => {}); } catch (e) { if (!silent) toast("Sblocco non riuscito: riprova", 1); } }
 
 /* ===== accesso ===== */
 function vAuth() {
-  const hero = `<div class="hero"><div class="logo big"><i></i></div><h1 class="gt">Miccia</h1><p class="muted">Messaggi che esplodono dopo un minuto.</p></div>`;
+  const hero = `<div class="hero"><div class="logo big"><i></i></div><h1 class="gt">SunMex</h1><p class="muted">Messaggi che esplodono dopo un minuto.</p></div>`;
   if (S.recovery) return `<div class="auth">${hero}<form class="box card" id="f"><h2 style="margin-bottom:14px">Nuova password</h2><label class="f"><span>Scegli una password (almeno 8 caratteri)</span><input class="in" id="np" type="password" autocomplete="new-password" minlength="8" required></label><button class="btn btn-pri btn-block" data-act="newpass">Salva ed entra</button></form></div>`;
   if (S.mfa) return `<div class="auth">${hero}<form class="box card" id="f"><label class="f"><span>Codice di Google Authenticator</span><input class="in" id="lc" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" required></label><button class="btn btn-pri btn-block" data-act="mfa">Entra</button><p class="small" style="text-align:center;margin:12px 0 0"><button type="button" class="lnk" data-act="logout">Cambia account</button></p></form></div>`;
   if (S.me && S.me.blocked) return `<div class="auth">${hero}<div class="box card" style="text-align:center"><h2>Account sospeso</h2><p class="muted" style="margin-top:8px">Il tuo account è stato sospeso dall'assistenza.</p><button class="btn btn-block" data-act="logout">Esci</button></div></div>`;
@@ -257,7 +279,7 @@ function vAuth() {
       <button class="btn btn-pri btn-block" data-act="${f}">${f === "login" ? "Entra" : f === "signup" ? "Crea il mio account" : "Mandami il link"}</button>
     </form>
     <p class="small" style="text-align:center;margin:14px 0 0">${f === "login" ? `<button type="button" class="lnk" data-act="amode" data-v="forgot">Password dimenticata?</button>` : f === "forgot" ? `<button type="button" class="lnk" data-act="amode" data-v="login">Torna all'accesso</button>` : ""}</p></div>
-    <p class="tiny muted" style="margin-top:18px;text-align:center"><button type="button" class="lnk tiny" data-act="home">← Home</button> · <button type="button" class="lnk tiny" data-act="privacy">Privacy</button> · <button type="button" class="lnk tiny" data-act="terms">Condizioni</button></p></div>`;
+    <p class="tiny muted" style="margin-top:18px;text-align:center"><button type="button" class="lnk tiny" data-act="home">← Home</button> · ${langBtn("lnk tiny")} · <button type="button" class="lnk tiny" data-act="privacy">Privacy</button> · <button type="button" class="lnk tiny" data-act="terms">Condizioni</button></p></div>`;
 }
 
 /* ===== schermate principali ===== */
@@ -268,11 +290,11 @@ function chatsHtml() {
   const list = S.chats.slice(); const help = S.me.help_id && !S.me.is_help && !list.some(c => c.other === S.me.help_id);
   const row = (c, i) => { const sub = c.unread ? `💣 ${c.unread === 1 ? "1 messaggio da aprire" : c.unread + " messaggi da aprire"}` : c.burning ? "🔥 Sta bruciando…" : c.sent ? `✓ ${c.sent === 1 ? "1 tuo messaggio in attesa" : c.sent + " tuoi messaggi in attesa"}` : c.is_help ? "Scrivici per qualsiasi cosa" : "Nessun messaggio in sospeso";
     return `<button class="item ${c.unread ? "hot" : ""}" style="animation-delay:${Math.min(i, 8) * 40}ms" data-act="open" data-id="${c.other}">${avatar(c)}<span class="grow"><b>${esc(c.name)}</b><span class="sub">${sub}</span></span>${c.unread ? `<span class="badge">${c.unread}</span>` : ""}</button>`; };
-  const guida = `<button class="item" data-act="go" data-v="bot"><span class="av bot">🤖</span><span class="grow"><b>Guida Miccia</b><span class="sub">Ti spiego come funziona l'app</span></span></button>`;
+  const guida = `<button class="item" data-act="go" data-v="bot"><span class="av bot">🤖</span><span class="grow"><b>Guida SunMex</b><span class="sub">Ti spiego come funziona l'app</span></span></button>`;
   return guida + (help ? row({ other: S.me.help_id, name: "Assistenza", is_help: true, unread: 0, burning: 0, sent: 0 }, 0) : "") + list.map(row).join("") +
     (list.length < 2 ? `<div class="empty" style="padding-top:26px"><p>Tocca + per scrivere a qualcuno.<br>Ogni messaggio esplode un minuto dopo l'apertura.</p></div>` : "");
 }
-const vChats = () => topBar("Miccia") + `<div class="scroll" id="list">${chatsHtml()}</div><button class="fab" data-act="go" data-v="people" aria-label="Nuova chat">${I.plus}</button>` + nav();
+const vChats = () => topBar("SunMex") + `<div class="scroll" id="list">${chatsHtml()}</div><button class="fab" data-act="go" data-v="people" aria-label="Nuova chat">${I.plus}</button>` + nav();
 const peopleHtml = () => S.people.length ? S.people.map((u, i) => `<button class="item" style="animation-delay:${Math.min(i, 10) * 30}ms" data-act="open" data-id="${u.id}">${avatar(u)}<span class="grow"><b>${esc(u.name)}</b><span class="sub">${u.is_help ? "Assistenza · scrivici per qualsiasi cosa" : u.online ? "In linea" : "Tocca per scrivere"}</span></span></button>`).join("")
   : `<div class="empty"><p>${S.q ? "Nessuno con questo nome." : "Ancora nessun altro iscritto: invita qualcuno a registrarsi."}</p></div>`;
 const vPeople = () => topBar("Persone") + `<div class="scroll"><div class="search">${I.srch}<input class="in" id="pq" placeholder="Cerca per nome" value="${esc(S.q)}" autocomplete="off"></div><div id="plist">${peopleHtml()}</div></div>` + nav();
@@ -307,7 +329,7 @@ function vProfile() {
     <div class="card" style="margin-top:14px"><h2>Su questo dispositivo</h2><div id="devbox" style="margin-top:6px">${devRows()}</div></div>
     ${me.is_admin ? `<div class="card" style="margin-top:14px"><h2>Sicurezza</h2>${S.hasMfa ? `<p style="margin-top:8px" class="okc">✓ Google Authenticator attivo</p>` : `<p class="muted small" style="margin-top:8px">Proteggi l'area Tecnico con il codice di Google Authenticator.</p><div id="mfabox"><button class="btn" data-act="mfastart">Attiva Google Authenticator</button></div>`}</div>` : ""}
     <div class="card" style="margin-top:14px"><div class="row"><button class="btn grow" data-act="go" data-v="bot">Guida</button><button class="btn grow" data-act="logout">Esci</button></div>
-      <p class="small" style="text-align:center;margin:12px 0 0"><button class="lnk small" data-act="privacy">Privacy</button> · <button class="lnk small" data-act="cookie">Cookie</button> · <button class="lnk small" data-act="terms">Condizioni</button></p>
+      <p class="small" style="text-align:center;margin:12px 0 0"><button class="lnk small" data-act="privacy">Privacy</button> · <button class="lnk small" data-act="cookie">Cookie</button> · <button class="lnk small" data-act="terms">Condizioni</button> · ${langBtn("lnk small")}</p>
       ${me.is_admin ? "" : `<button class="btn btn-bad btn-block btn-sm" style="margin-top:12px" data-act="delme">Elimina il mio account</button>`}</div></div>` + nav();
 }
 function funnelHtml() {   // a che punto è ogni iscrizione: registrato → email confermata → entrato → pagato → fattura
@@ -328,7 +350,7 @@ function adminHtml() {
       <label class="f"><span>Link Stripe in euro · ${fmtPrice(a.config.gross_eur, "eur")} (${fmtPrice(a.config.net_eur, "eur")} + IVA)</span><input class="in" id="apl" value="${esc(a.config.pay_link)}" placeholder="https://buy.stripe.com/…" autocomplete="off" spellcheck="false"></label>
       <label class="f"><span>Link Stripe in dollari · ${fmtPrice(a.config.usd, "usd")}</span><input class="in" id="aplu" value="${esc(a.config.pay_link_usd)}" placeholder="https://buy.stripe.com/…" autocomplete="off" spellcheck="false"></label>
       <button class="btn btn-pri btn-sm" data-act="acfg">Salva i link</button>
-      <p class="tiny muted" style="margin:10px 0 0">I due link devono portare dopo il pagamento a <b style="-webkit-user-select:text;user-select:text">https://www.micioshop.com/?pagato={CHECKOUT_SESSION_ID}</b>. Chi si iscrive entra solo quando Stripe conferma il pagamento.</p></div></details>
+      <p class="tiny muted" style="margin:10px 0 0">I due link devono portare dopo il pagamento a <b style="-webkit-user-select:text;user-select:text">${location.origin}/?pagato={CHECKOUT_SESSION_ID}</b>. Chi si iscrive entra solo quando Stripe conferma il pagamento.</p></div></details>
     <details class="faq"><summary>Nuovo account gratuito</summary><div style="padding:0 16px 16px">
       <label class="f"><span>Nome</span><input class="in" id="an" maxlength="40" autocomplete="off"></label><label class="f"><span>Email</span><input class="in" id="ae" type="email" autocomplete="off" autocapitalize="off"></label>
       <label class="f"><span>Password provvisoria (facoltativa)</span><input class="in" id="ap" autocomplete="off" placeholder="Vuota = gli arriva la mail per sceglierla"></label>
@@ -360,7 +382,7 @@ async function go(v, arg) {
 async function loadChats() {
   const j = await rpc("mi_chats_list"); S.off = new Date(j.now).getTime() - Date.now(); S.chats = j.chats;
   const u = S.chats.reduce((s, c) => s + c.unread, 0); if (S.unread >= 0 && u > S.unread) { sfx.in(); if (navigator.vibrate) navigator.vibrate(40); } S.unread = u;
-  document.title = (u ? `(${u}) ` : "") + "Miccia"; try { if (navigator.setAppBadge) u ? navigator.setAppBadge(u) : navigator.clearAppBadge(); } catch (e) { /* non disponibile */ }
+  document.title = (u ? `(${u}) ` : "") + "SunMex"; try { if (navigator.setAppBadge) u ? navigator.setAppBadge(u) : navigator.clearAppBadge(); } catch (e) { /* non disponibile */ }
   if (S.view === "chats") { const el = $("#list"), h = chatsHtml(); if (el && el._h !== h) { const first = el._h === undefined; el._h = h; if (!first) el.innerHTML = h.replace(/class="item /g, 'style="animation:none" class="item '); else el.innerHTML = h; } const n = $(".nav"); if (n) n.outerHTML = nav(); }
 }
 async function loadPeople() { S.people = await rpc("mi_directory", { p_q: S.q }); const el = $("#plist"); if (el) el.innerHTML = peopleHtml(); }
@@ -392,7 +414,7 @@ setInterval(() => {   // micce: conto alla rovescia di ogni messaggio aperto
 
 /* ===== stanza blindata: il messaggio aperto ===== */
 const V = { open: false, id: null, exp: null, urls: [], media: null };
-function watermark() { const t = `${S.me.name} · ${S.me.email} · ${new Date(now()).toLocaleString("it-IT")}`; return Array.from({ length: 60 }, () => `<span>${esc(t)}</span>`).join(""); }
+function watermark() { const t = `${S.me.name} · ${S.me.email} · ${new Date(now()).toLocaleString(LOC)}`; return Array.from({ length: 60 }, () => `<span>${esc(t)}</span>`).join(""); }
 async function readMsg(id) {
   if (S.busy) return; S.busy = true;
   try {
@@ -410,7 +432,7 @@ async function showVault(d, blob) {
   else if (d.kind === "audio") { cls = "vaudio"; inner = `<div class="aud"><button class="pp" id="vpp" type="button" aria-label="Ascolta">▶</button><b id="vat">${mmss(d.meta.secs || 0)}</b><span class="small muted">Vocale · si ascolta finché la miccia brucia</span></div>`; }
   else { cls = "vaudio"; inner = `<div class="aud"><div style="font-size:3.4rem">📎</div><b style="word-break:break-all">${esc(d.meta.name || "File")}</b><span class="small muted">${kb(d.meta.size || blob.size)}</span><button class="btn btn-pri" id="vdl" type="button">Scarica</button><span class="tiny muted">Un file scaricato resta sul telefono: qui esplode solo la copia sui nostri server.</span></div>`; }
   v.innerHTML = `<div class="vtop"><button class="iconbtn" data-act="vclose" aria-label="Chiudi">${I.x}</button><div class="vfuse"><i id="vf"></i></div><b class="vt" id="vt">60</b></div>
-    <div class="vstage ${cls}" id="vs"><div class="vcontent" id="vcn">${inner}</div><div class="vslice"></div><div class="vmark">${watermark()}</div><div class="vlock">🔒</div><div class="vhint">Tieni premuto per ${d.kind === "video" ? "guardare" : "leggere"}</div></div>
+    <div class="vstage ${cls}" id="vs"><div class="vcontent" id="vcn"${d.kind === "text" ? " data-ni" : ""}>${inner}</div><div class="vslice"></div><div class="vmark" data-ni>${watermark()}</div><div class="vlock">🔒</div><div class="vhint">Tieni premuto per ${d.kind === "video" ? "guardare" : "leggere"}</div></div>
     <div class="vbot"><button class="btn btn-block" data-act="vburn">💥 Fai esplodere adesso</button></div>`;
   v.hidden = false; vaultTick();
   const st = $("#vs");
@@ -488,21 +510,21 @@ function stopRec(send) {
 /* ===== testi legali ===== */
 const OKBTN = `<button class="btn btn-pri btn-block" style="margin-top:14px" data-act="sheetx">Ho capito</button>`;
 const PRIVACY = `<div class="legal"><h2>Informativa sulla privacy (GDPR)</h2><p class="tiny muted">Regolamento (UE) 2016/679 · aggiornata al 28 novembre 2026</p>
-  <h3>Titolare del trattamento</h3><p>Myvikon S.r.l., P.IVA 02530810999, Via XX Settembre 3/5, 16121 Genova. Email: info@myvikon.it · PEC: myvikon@pec.it.</p>
+  <h3>Titolare del trattamento</h3><p>Myvikon S.r.l., P.IVA 02530810999, Via XX Settembre 3/5, 16121 Genova. Email: info@sunmex.site · PEC: myvikon@pec.it.</p>
   <h3>Quali dati trattiamo</h3><p>Email, nome scelto, password (conservata cifrata), data di iscrizione e ultimo accesso, accettazione di questa informativa. Per chi paga: i dati di fatturazione che inserisci (nome, indirizzo, eventuale codice fiscale o partita IVA), data, importo, valuta e codice del pagamento (mai i dati della carta, che restano a Stripe). I messaggi e gli allegati restano sui server solo fino all'esplosione: un minuto dopo l'apertura, oppure 7 giorni se nessuno li apre. Poi sono cancellati e non recuperabili.</p>
   <h3>Perché e su quale base</h3><p>Per fornirti il servizio di messaggistica e gestire il pagamento (esecuzione del contratto, art. 6.1.b), per la sicurezza del servizio (legittimo interesse, art. 6.1.f) e per gli obblighi fiscali legati al pagamento (obbligo di legge, art. 6.1.c). Nessuna pubblicità, nessuna profilazione, nessuna cessione a terzi.</p>
   <h3>Chi può vederli</h3><p>Gli altri iscritti vedono solo il tuo nome, mai la tua email. L'assistenza vede nome, email, date e stato del pagamento, non il contenuto dei messaggi. Fornitori che trattano i dati per nostro conto: Supabase (database e archivio), GitHub Pages (pubblicazione del sito), Stripe Payments Europe Ltd. (pagamenti), Fatture in Cloud di TeamSystem S.p.A. (emissione e invio della fattura). Alcuni di questi fornitori possono trattare dati anche fuori dall'Unione Europea con le garanzie previste dal GDPR (clausole contrattuali standard).</p>
   <h3>Per quanto tempo</h3><p>I dati dell'account finché non lo elimini; i dati del pagamento per il tempo richiesto dalla legge fiscale (10 anni); i messaggi come indicato sopra.</p>
-  <h3>I tuoi diritti</h3><p>Puoi accedere ai tuoi dati, correggerli, cancellarli, limitarne o opporti al trattamento e chiederne la portabilità. Nome e cancellazione dell'account si gestiscono dal Profilo; per il resto scrivi a info@myvikon.it. Puoi presentare reclamo al Garante per la protezione dei dati personali (www.garanteprivacy.it).</p>
+  <h3>I tuoi diritti</h3><p>Puoi accedere ai tuoi dati, correggerli, cancellarli, limitarne o opporti al trattamento e chiederne la portabilità. Nome e cancellazione dell'account si gestiscono dal Profilo; per il resto scrivi a info@sunmex.site. Puoi presentare reclamo al Garante per la protezione dei dati personali (www.garanteprivacy.it).</p>
   <h3>Età</h3><p>Il servizio è riservato a chi ha compiuto 18 anni.</p>${OKBTN}</div>`;
 const COOKIE = `<div class="legal"><h2>Cookie policy</h2>
-  <h3>Cosa usa Miccia</h3><p>Miccia non usa cookie di profilazione, pubblicitari o di statistica, e non carica servizi di terze parti nel tuo browser. Per questo non compare nessun banner di consenso.</p>
+  <h3>Cosa usa SunMex</h3><p>SunMex non usa cookie di profilazione, pubblicitari o di statistica, e non carica servizi di terze parti nel tuo browser. Per questo non compare nessun banner di consenso.</p>
   <h3>Strumenti tecnici</h3><p>Per tenerti collegato l'app salva nel tuo dispositivo (memoria locale del browser) il codice della sessione di accesso. È uno strumento tecnico indispensabile, esente da consenso; sparisce quando esci dall'account o cancelli i dati del sito. Per aprirsi più in fretta l'app conserva anche una copia delle proprie pagine, mai dei messaggi.</p>
   <h3>Pagamento</h3><p>Quando paghi vieni portato sulla pagina di Stripe (stripe.com), che usa i propri cookie tecnici e antifrode secondo la sua informativa.</p>
   <h3>Come cancellarli</h3><p>Dalle impostazioni del browser puoi cancellare i dati del sito in qualsiasi momento: dovrai solo accedere di nuovo.</p>${OKBTN}</div>`;
 const TERMS = `<div class="legal"><h2>Condizioni d'uso e di vendita</h2>
-  <h3>Chi vende</h3><p>Myvikon S.r.l., P.IVA 02530810999, Via XX Settembre 3/5, 16121 Genova · info@myvikon.it · PEC myvikon@pec.it.</p>
-  <h3>Il servizio</h3><p>Miccia è un servizio digitale di messaggistica in cui ogni messaggio viene cancellato un minuto dopo l'apertura. È riservato ai maggiorenni.</p>
+  <h3>Chi vende</h3><p>Myvikon S.r.l., P.IVA 02530810999, Via XX Settembre 3/5, 16121 Genova · info@sunmex.site · PEC myvikon@pec.it.</p>
+  <h3>Il servizio</h3><p>SunMex è un servizio digitale di messaggistica in cui ogni messaggio viene cancellato un minuto dopo l'apertura. È riservato ai maggiorenni.</p>
   <h3>Prezzo e pagamento</h3><p>In Europa l'accesso costa 12 € + IVA 22% (14,64 € in totale); fuori dall'Europa costa 18 $ senza IVA. Si paga una sola volta con carta tramite Stripe e dopo il pagamento ricevi la fattura per email. Non ci sono abbonamenti né rinnovi. L'accesso si attiva subito dopo il pagamento e resta valido finché il servizio è attivo e l'account non viene eliminato.</p>
   <h3>Recesso</h3><p>Trattandosi di un servizio digitale attivato subito su tua richiesta espressa, con l'attivazione perdi il diritto di recesso previsto per gli acquisti a distanza (art. 59 del Codice del consumo). Se il pagamento è andato a buon fine ma l'accesso non si attiva, scrivi all'assistenza: lo attiviamo o ti rimborsiamo.</p>
   <h3>Regole d'uso</h3><p>Niente minacce, molestie, materiale illecito, spam o usi contrari alla legge. L'assistenza può sospendere o eliminare gli account che violano queste regole, senza rimborso.</p>
@@ -513,7 +535,8 @@ const TERMS = `<div class="legal"><h2>Condizioni d'uso e di vendita</h2>
 const authBusy = (el, on) => { el.disabled = on; };
 const ACT = {
   amode: el => { S.auth = el.dataset.v; S.sent = ""; S.land = false; render(); scrollTo(0, 0); },
-  privacy: () => sheet(PRIVACY), cookie: () => sheet(COOKIE), terms: () => sheet(TERMS), sheetx: () => closeSheet(),
+  privacy: () => sheet(EN ? EN.PRIVACY : PRIVACY), cookie: () => sheet(EN ? EN.COOKIE : COOKIE), terms: () => sheet(EN ? EN.TERMS : TERMS),
+  lang: () => { LS.set("mi_lang", EN ? "it" : "en"); location.reload(); }, sheetx: () => closeSheet(),
   home: () => { S.land = true; S.sent = ""; render(); },
   unlock: () => unlock(false),
   dinstall: async () => { if (!Dev.evt) return; Dev.evt.prompt(); await Dev.evt.userChoice.catch(() => {}); Dev.evt = null; refreshDev(); },
@@ -524,7 +547,7 @@ const ACT = {
   pay: async () => { const co = $("#bco"), t = $("#bt").value.replace(/\s/g, "").toUpperCase(), isVat = /^([A-Z]{2})?\d{8,12}$/.test(t);
     await rpc("mi_billing", { p: { name: $("#bn").value, street: $("#bs").value, postal_code: $("#bz").value, city: $("#bc").value, province: $("#bp").value, country: co.options[co.selectedIndex].text, country_iso: co.value === "XX" ? "" : co.value, tax_code: isVat ? "" : t, vat_number: isVat ? t : "" } });
     if (!$("#payok").checked) return toast("Spunta la casella per chiedere l'attivazione immediata", 1); if (!S.me.pay_link) return toast("I pagamenti non sono ancora attivi: riprova più tardi", 1);
-    location.href = S.me.pay_link + (S.me.pay_link.includes("?") ? "&" : "?") + "client_reference_id=" + S.me.id + "&locale=it"; },
+    location.href = S.me.pay_link + (S.me.pay_link.includes("?") ? "&" : "?") + "client_reference_id=" + S.me.id + "&locale=" + LANG; },
   paid: () => checkPaid(),
   botq: el => botAsk(FAQ[+el.dataset.i][0]), botsend: () => { const t = $("#btx"); botAsk(t.value); t.value = ""; },
   anew: async () => { const n = $("#an").value.trim(), e = $("#ae").value.trim().toLowerCase(), p = $("#ap").value; if (n.length < 2) return toast("Scrivi il nome", 1); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return toast("Email non valida", 1);
@@ -537,7 +560,7 @@ const ACT = {
     try { await loadMe(); } catch (e) { authBusy(el, false); return fail(e); } S.view = "chats"; render(); if (S.me && !S.me.blocked && S.me.access) { loadChats().catch(() => {}); maybeOnboard(); } },
   signup: async el => { const n = $("#sn").value.trim(), e = $("#se").value.trim().toLowerCase(), p = $("#sp").value;
     if (n.length < 2) return toast("Scrivi il tuo nome", 1); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return toast("Email non valida", 1); if (p.length < 8) return toast("La password deve avere almeno 8 caratteri", 1); if (!$("#spr").checked) return toast("Per iscriverti accetta l'informativa sulla privacy", 1);
-    authBusy(el, true); const { data, error } = await sb.auth.signUp({ email: e, password: p, options: { data: { name: n, privacy: true, app: "miccia", region: S.region }, emailRedirectTo: location.origin + "/" } }); authBusy(el, false);
+    authBusy(el, true); const { data, error } = await sb.auth.signUp({ email: e, password: p, options: { data: { name: n, privacy: true, app: "miccia", region: S.region, lang: LANG }, emailRedirectTo: location.origin + "/" } }); authBusy(el, false);
     if (error) return fail(error); if (data.user && data.user.identities && data.user.identities.length === 0) return toast("Questa email è già registrata: accedi", 1);
     if (data.session) { await loadMe(); S.view = "chats"; render(); if (S.me && S.me.access) loadChats().catch(() => {}); return; }
     S.sent = `Ti abbiamo mandato un link a <b>${esc(e)}</b>. Aprilo per attivare l'account, poi torna qui ed entra. Se non lo trovi guarda nello spam.`; render(); },
@@ -548,9 +571,9 @@ const ACT = {
     S.recovery = false; await loadMe(); S.view = "chats"; render(); toast("Password cambiata"); },
   mfa: async el => { const code = digits($("#lc").value); if (code.length !== 6) return toast("Il codice ha 6 cifre", 1); authBusy(el, true); const { data: f } = await sb.auth.mfa.listFactors(); const t = ((f && f.totp) || []).find(x => x.status === "verified");
     const { error } = t ? await sb.auth.mfa.challengeAndVerify({ factorId: t.id, code }) : { error: 1 }; if (error) { authBusy(el, false); return toast("Codice non valido o scaduto: usa quello nuovo", 1); } await loadMe(); S.view = "chats"; render(); if (S.me && S.me.access) loadChats().catch(() => {}); },
-  logout: async () => { closeVault(); if (chan) { try { sb.removeChannel(chan); } catch (e) { /* già chiuso */ } chan = null; } await sb.auth.signOut(); await pushOff(); Object.assign(S, { me: null, mfa: false, chats: [], msgs: [], unread: -1, view: "chats", auth: "login", sent: "", admin: null, land: true, bot: [], locked: false }); document.title = "Miccia"; render(); },
+  logout: async () => { closeVault(); if (chan) { try { sb.removeChannel(chan); } catch (e) { /* già chiuso */ } chan = null; } await sb.auth.signOut(); await pushOff(); Object.assign(S, { me: null, mfa: false, chats: [], msgs: [], unread: -1, view: "chats", auth: "login", sent: "", admin: null, land: true, bot: [], locked: false }); document.title = "SunMex"; render(); },
   mfastart: async () => { const { data: f } = await sb.auth.mfa.listFactors(); for (const x of ((f && f.all) || []).filter(x => x.status !== "verified")) await sb.auth.mfa.unenroll({ factorId: x.id });
-    const { data, error } = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "Google Authenticator " + new Date().toLocaleDateString("it-IT"), issuer: "Miccia" }); if (error) return fail(error);
+    const { data, error } = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "Google Authenticator " + new Date().toLocaleDateString(LOC), issuer: "SunMex" }); if (error) return fail(error);
     $("#mfabox").innerHTML = `<ol class="how small"><li>Apri Google Authenticator e tocca +</li><li>Inquadra il codice QR</li><li>Scrivi qui il codice di 6 cifre</li></ol><div class="qr"><img src="${data.totp.qr_code}" alt="Codice QR"></div><p class="tiny muted" style="word-break:break-all;-webkit-user-select:text;user-select:text">Chiave: ${esc(data.totp.secret)}</p><div class="row"><input class="in grow" id="mfacode" inputmode="numeric" maxlength="7" placeholder="123456"><button class="btn btn-pri" data-act="mfaok" data-f="${data.id}">Conferma</button></div>`; },
   mfaok: async el => { const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: el.dataset.f, code: digits($("#mfacode").value) }); if (error) return toast("Codice non valido: controlla l'ora del telefono", 1); toast("Google Authenticator attivo"); S.hasMfa = true; await loadMe(); render(); },
   go: el => go(el.dataset.v),

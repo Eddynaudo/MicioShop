@@ -1,8 +1,8 @@
-/* Miccia · service worker: l'app si apre subito anche con rete lenta.
+/* SunMex · service worker: l'app si apre subito anche con rete lenta.
    Pagina e codice: prima la rete, poi la copia salvata. Icone e caratteri: prima la copia salvata.
    Le chiamate a Supabase (messaggi, allegati) non passano mai di qui: nessun messaggio viene salvato in cache. */
-const V = "miccia-v33";
-const SHELL = ["./", "index.html", "css/miccia.css?v=33", "js/miccia.js?v=33", "fonts/fredoka-latin-600-normal.woff2", "fonts/nunito-latin-400-normal.woff2", "fonts/nunito-latin-700-normal.woff2", "vendor/supabase.js", "img/icon-192.png", "manifest.webmanifest"];
+const V = "sunmex-v34";
+const SHELL = ["./", "index.html", "css/miccia.css?v=34", "js/miccia.js?v=34", "js/en.js?v=34", "fonts/fredoka-latin-600-normal.woff2", "fonts/nunito-latin-400-normal.woff2", "fonts/nunito-latin-700-normal.woff2", "vendor/supabase.js", "img/icon-192.png", "manifest.webmanifest"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -19,5 +19,5 @@ self.addEventListener("fetch", e => {
 });
 
 /* avviso di nuovo messaggio: arriva senza contenuto, il testo qui sotto è fisso */
-self.addEventListener("push", e => { e.waitUntil(self.registration.showNotification("Miccia", { body: "💣 Hai un nuovo messaggio da aprire · New message", icon: "img/icon-192.png", badge: "img/badge.png", tag: "miccia", renotify: true })); });
+self.addEventListener("push", e => { e.waitUntil(self.registration.showNotification("SunMex", { body: "💣 Hai un nuovo messaggio da aprire · New message", icon: "img/icon-192.png", badge: "img/badge.png", tag: "miccia", renotify: true })); });
 self.addEventListener("notificationclick", e => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(cs => { for (const c of cs) if ("focus" in c) return c.focus(); return self.clients.openWindow("/?app=1"); })); });

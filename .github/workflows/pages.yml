@@ -1,4 +1,4 @@
-# Pubblica il sito su GitHub Pages (www.micioshop.com) a ogni aggiornamento del ramo main
+# Pubblica il sito su GitHub Pages (www.sunmex.site) a ogni aggiornamento del ramo main
 name: Pubblica su GitHub Pages
 on:
   push:

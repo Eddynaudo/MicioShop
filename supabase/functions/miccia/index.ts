@@ -1,4 +1,4 @@
-// Miccia · funzione server (Supabase Edge Function "miccia")
+// SunMex · funzione server (Supabase Edge Function "miccia")
 // Azioni: pulisci (toglie dall'archivio i file dei messaggi esplosi), elimina_me (cancella il proprio account),
 // elimina_utente (solo Tecnico: cancella un iscritto), crea_utente (solo Tecnico: account gratuito),
 // verifica (controlla su Stripe il pagamento una tantum, attiva l'accesso e manda la fattura con Fatture in Cloud),
@@ -7,7 +7,7 @@
 const URL_DB = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-const ORIGINS = ["https://www.micioshop.com", "https://micioshop.com", "http://localhost:8080", "http://127.0.0.1:8080", "http://127.0.0.1:8783"];
+const ORIGINS = ["https://www.sunmex.site", "https://sunmex.site", "https://www.micioshop.com", "https://micioshop.com", "http://localhost:8080", "http://127.0.0.1:8080", "http://127.0.0.1:8783"];
 const SRV = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" };
 
 class Fail extends Error { constructor(msg: string, public status = 400) { super(msg); } }
@@ -81,11 +81,21 @@ async function verifica(body: any, uid: string, jwt: string) {
   return { ok: true, access: true, fattura: f.ok === true };
 }
 // ===== fattura automatica con Fatture in Cloud =====
-// FIC_ACCESS_TOKEN e FIC_COMPANY_ID stanno solo nei Secrets di Supabase. Aliquote e conto si trovano da soli; si possono fissare con
+// FIC_ACCESS_TOKEN sta solo nei Secrets di Supabase (FIC_COMPANY_ID è facoltativo). Aliquote e conto si trovano da soli; si possono fissare con
 // FIC_VAT_ID_EU, FIC_VAT_ID_EXTRA e FIC_PAYMENT_ACCOUNT_ID.
-const FIC = Deno.env.get("FIC_ACCESS_TOKEN") ?? "", FIC_CO = Deno.env.get("FIC_COMPANY_ID") ?? "", FIC_URL = Deno.env.get("FIC_API_URL") ?? "https://api-v2.fattureincloud.it";
+const FIC = Deno.env.get("FIC_ACCESS_TOKEN") ?? "", FIC_URL = Deno.env.get("FIC_API_URL") ?? "https://api-v2.fattureincloud.it";
+let FIC_CO = Deno.env.get("FIC_COMPANY_ID") ?? "";
+// senza FIC_COMPANY_ID l'azienda si ricava dal token (quella di Myvikon se il token ne vede più di una)
+async function ficCompany() {
+  if (FIC_CO) return FIC_CO;
+  const r = await fetch(`${FIC_URL}/user/companies`, { headers: { Authorization: `Bearer ${FIC}`, Accept: "application/json" } }); const j: any = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Fail(`Fatture in Cloud ${r.status}: token non valido o senza permessi`, 502);
+  const cs: any[] = j?.data?.companies ?? [], c = cs.find((x) => String(x.vat_number ?? "").includes("02530810999") || /myvikon/i.test(String(x.name ?? ""))) ?? cs[0];
+  if (!c) throw new Fail("Fatture in Cloud: il token non vede nessuna azienda", 502);
+  FIC_CO = String(c.id); return FIC_CO;
+}
 async function fic(method: string, path: string, body?: unknown) {
-  const r = await fetch(`${FIC_URL}/c/${FIC_CO}${path}`, { method, headers: { Authorization: `Bearer ${FIC}`, "Content-Type": "application/json", Accept: "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(`${FIC_URL}/c/${await ficCompany()}${path}`, { method, headers: { Authorization: `Bearer ${FIC}`, "Content-Type": "application/json", Accept: "application/json" }, body: body ? JSON.stringify(body) : undefined });
   const j: any = await r.json().catch(() => ({}));
   if (!r.ok) throw new Fail(`Fatture in Cloud ${r.status}: ${String(j?.error?.message ?? j?.error?.validation_result ? JSON.stringify(j.error.validation_result ?? j.error.message) : "errore").slice(0, 220)}`, 502);
   return j;
@@ -94,7 +104,7 @@ async function fattura(uid: string) {
   const u = await rpc("mi_srv_user", { p_user: uid });
   if (!u || !u.paid_at) throw new Fail("Pagamento non ancora registrato");
   if (u.invoice_id) return { ok: true, gia: true };
-  if (!FIC || !FIC_CO) { await rpc("mi_srv_invoice", { p_user: uid, p_id: null, p_number: null, p_err: "Fatture in Cloud non è ancora collegato" }); return { ok: false }; }
+  if (!FIC) { await rpc("mi_srv_invoice", { p_user: uid, p_id: null, p_number: null, p_err: "Fatture in Cloud non è ancora collegato" }); return { ok: false }; }
   try {
     const b = u.billing ?? {}, usd = u.paid_currency === "usd", gross = Number(u.paid_amount) / 100;
     const vats: any[] = (await fic("GET", "/info/vat_types")).data ?? [], on = (v: any) => !v.is_disabled;
@@ -113,8 +123,8 @@ async function fattura(uid: string) {
       entity: { name: b.name ?? u.name, address_street: b.street ?? "", address_postal_code: b.postal_code ?? "", address_city: b.city ?? "", address_province: b.province ?? "", country: b.country ?? (italy ? "Italia" : ""),
         ...(b.country_iso ? { country_iso: b.country_iso } : {}), email: u.email, tax_code: b.tax_code ?? "", vat_number: b.vat_number ?? "", e_invoice: einv, ...(einv ? { ei_code: italy ? "0000000" : "XXXXXXX" } : {}) },
       date: today, currency: { id: usd ? "USD" : "EUR" }, language: italy ? { code: "it", name: "Italiano" } : { code: "en", name: "English" },
-      subject: `Miccia ${u.paid_ref ?? ""}`.trim(), visible_subject: "Miccia", e_invoice: einv, ...(einv ? { ei_data: { payment_method: "MP08" } } : {}),
-      items_list: [{ name: italy ? "Miccia · accesso per sempre (pagamento una tantum)" : "Miccia · lifetime access (one-time payment)", qty: 1, net_price: net, vat: { id: vat.id } }],
+      subject: `SunMex ${u.paid_ref ?? ""}`.trim(), visible_subject: "SunMex", e_invoice: einv, ...(einv ? { ei_data: { payment_method: "MP08" } } : {}),
+      items_list: [{ name: italy ? "SunMex · accesso per sempre (pagamento una tantum)" : "SunMex · lifetime access (one-time payment)", qty: 1, net_price: net, vat: { id: vat.id } }],
       payments_list: [acc ? { amount: gross, due_date: today, paid_date: today, status: "paid", payment_account: { id: acc.id } } : { amount: gross, due_date: today, status: "not_paid" }],
     } });
     const einv = italy ? !!(b.tax_code || b.vat_number) : true;   // fattura elettronica solo se ci sono i dati per farla
@@ -126,7 +136,7 @@ async function fattura(uid: string) {
     try {   // invio per email all'iscritto, con il PDF allegato
       const ed: any = (await fic("GET", `/issued_documents/${doc.id}/email`)).data ?? {};
       await fic("POST", `/issued_documents/${doc.id}/email`, { data: { ...(ed.default_sender_email?.id ? { sender_id: ed.default_sender_email.id } : { sender_email: ed.default_sender_email?.email }), recipient_email: u.email,
-        subject: ed.subject || "La tua fattura Miccia", body: ed.body || "In allegato la fattura del tuo acquisto. Grazie!", include: { document: true, delivery_note: false, attachment: false, accompanying_invoice: false }, attach_pdf: true, send_copy: false } });
+        subject: ed.subject || "La tua fattura SunMex", body: ed.body || "In allegato la fattura del tuo acquisto. Grazie!", include: { document: true, delivery_note: false, attachment: false, accompanying_invoice: false }, attach_pdf: true, send_copy: false } });
     } catch (e) { err = "Fattura creata ma email non inviata: " + (e as Error).message; }
     await rpc("mi_srv_invoice", { p_user: uid, p_id: String(doc.id), p_number: num, p_err: err });
     return { ok: true, numero: num, email: !err };
@@ -155,7 +165,7 @@ async function spingi() {
   for (const ep of eps) {
     try {
       const u = new URL(ep); if (!PUSH_OK.test(u.host) || (u.protocol !== "https:" && !Deno.env.get("PUSH_TEST_HOST"))) { gone.push(ep); continue; }
-      const head = `${enc({ typ: "JWT", alg: "ES256" })}.${enc({ aud: u.origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: "mailto:info@myvikon.it" })}`;
+      const head = `${enc({ typ: "JWT", alg: "ES256" })}.${enc({ aud: u.origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: "mailto:info@sunmex.site" })}`;
       const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(head)));
       const r = await fetch(ep, { method: "POST", headers: { TTL: "86400", Urgency: "high", Authorization: `vapid t=${head}.${b64u(sig)}, k=${v.pub}` } });
       if (r.status === 404 || r.status === 410) gone.push(ep); else if (r.ok) n++;

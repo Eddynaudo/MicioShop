@@ -1,6 +1,6 @@
-# Miccia · messaggi che esplodono
+# SunMex · messaggi che esplodono
 
-App di messaggi installabile (PWA) su www.micioshop.com. Nero e arancione fosforescente.
+App di messaggi installabile (PWA) su www.sunmex.site (finché i DNS non sono cambiati: www.micioshop.com), in italiano e in inglese (`js/en.js`). Nero e arancione fosforescente.
 
 ## Come si usa
 1. **Iscrizione**: nome, email, password e accettazione dell'informativa. Se nel progetto Supabase è attiva la conferma dell'email, l'account si attiva dal link ricevuto per posta.
@@ -12,7 +12,7 @@ App di messaggi installabile (PWA) su www.micioshop.com. Nero e arancione fosfor
 
 ## Pagamento, fattura e account gratuiti
 - Prezzo una tantum: in Europa 12 € + IVA 22% (14,64 €), nel resto del mondo 18 $ senza IVA. Chi si iscrive sceglie «Europa» o «Resto del mondo».
-- Dopo l'accesso compare «Attiva Miccia»: si inseriscono i dati per la fattura e si paga con carta su Stripe. Al ritorno l'app chiede al server di controllare il pagamento su Stripe e apre l'accesso. Se il ritorno non avviene c'è «Ho già pagato».
+- Dopo l'accesso compare «Attiva SunMex»: si inseriscono i dati per la fattura e si paga con carta su Stripe. Al ritorno l'app chiede al server di controllare il pagamento su Stripe e apre l'accesso. Se il ritorno non avviene c'è «Ho già pagato».
 - Subito dopo il server crea la fattura su Fatture in Cloud e la manda per email all'iscritto. Se la fattura non riesce l'accesso resta attivo e in Tecnico compare «fattura da fare» con il pulsante per rifarla.
 - Servono, a cura di Eddy, nei Secrets di Supabase: `STRIPE_SECRET_KEY` (chiave limitata: sola lettura delle Checkout Sessions), `FIC_ACCESS_TOKEN` e `FIC_COMPANY_ID` (Fatture in Cloud). Facoltativi: `FIC_VAT_ID_EU`, `FIC_VAT_ID_EXTRA`, `FIC_PAYMENT_ACCOUNT_ID` per fissare aliquote e conto invece di farli trovare da soli.
 - I due Payment Link di Stripe (14,64 € e 18 $) vanno in Tecnico → Pagamenti; dopo il pagamento devono reindirizzare a `https://www.micioshop.com/?pagato={CHECKOUT_SESSION_ID}`.
@@ -20,10 +20,10 @@ App di messaggi installabile (PWA) su www.micioshop.com. Nero e arancione fosfor
 - In Tecnico → «Iscrizioni in tempo reale» si vede a che punto è ogni iscrizione: registrato → email confermata → entrato → pagato → fattura.
 
 ## Home, domande frequenti e guida
-Chi non ha fatto l'accesso vede la home che presenta l'app, con le domande frequenti e i link a privacy (GDPR), cookie policy e condizioni d'uso e di vendita. Dentro l'app, in cima alle chat, c'è la «Guida Miccia»: un piccolo bot che risponde alle stesse domande.
+Chi non ha fatto l'accesso vede la home che presenta l'app, con le domande frequenti e i link a privacy (GDPR), cookie policy e condizioni d'uso e di vendita. Dentro l'app, in cima alle chat, c'è la «Guida SunMex»: un piccolo bot che risponde alle stesse domande.
 
 ## Protezione dalle catture: cosa fa e cosa non può fare
-Un sito web non può impedire uno screenshot né una foto fatta con un altro telefono (ci riesce solo un'app nativa Android; su iPhone nemmeno quella). Miccia rende la cattura difficile e poco utile:
+Un sito web non può impedire uno screenshot né una foto fatta con un altro telefono (ci riesce solo un'app nativa Android; su iPhone nemmeno quella). SunMex rende la cattura difficile e poco utile:
 - il contenuto compare solo mentre si tiene premuto il dito;
 - viene mostrato a strisce che si alternano molto velocemente: l'occhio lo legge intero, un singolo fotogramma ne contiene circa metà;
 - nome, email e ora di chi sta guardando compaiono in filigrana: una cattura porta la firma di chi l'ha fatta;
