@@ -1,8 +1,8 @@
 /* SunMex · service worker: l'app si apre subito anche con rete lenta.
    Pagina e codice: prima la rete, poi la copia salvata. Icone e caratteri: prima la copia salvata.
    Le chiamate a Supabase (messaggi, allegati) non passano mai di qui: nessun messaggio viene salvato in cache. */
-const V = "sunmex-v40";
-const SHELL = ["./", "index.html", "css/miccia.css?v=40", "js/miccia.js?v=40", "js/en.js?v=40", "fonts/fredoka-latin-600-normal.woff2", "fonts/nunito-latin-400-normal.woff2", "fonts/nunito-latin-700-normal.woff2", "vendor/supabase.js", "img/icon-192.png", "manifest.webmanifest"];
+const V = "sunmex-v41";
+const SHELL = ["./", "index.html", "css/miccia.css?v=41", "js/miccia.js?v=41", "js/en.js?v=41", "fonts/fredoka-latin-600-normal.woff2", "fonts/nunito-latin-400-normal.woff2", "fonts/nunito-latin-700-normal.woff2", "vendor/supabase.js", "img/icon-192.png", "manifest.webmanifest"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim()));

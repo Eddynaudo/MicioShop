@@ -188,3 +188,4 @@ select.in{appearance:none;-webkit-appearance:none;background-image:linear-gradie
 
 /* le fiamme del sole escono dai bordi: la pagina scorre solo in verticale, mai di lato */
 .land,.auth,.scroll,.msgs{overflow-x:hidden;touch-action:pan-y}
+.lhero{margin-left:-20px;margin-right:-20px;padding-left:20px;padding-right:20px;overflow-x:clip}
