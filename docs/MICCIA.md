@@ -11,11 +11,11 @@ App di messaggi installabile (PWA) su www.sunmex.site, in italiano e in inglese 
 6. **Tecnico** (solo Eddy): numeri del servizio ed elenco iscritti con email; per ciascuno Scrivi, Rinomina, Mail nuova password, Sospendi/Riattiva, Elimina. I messaggi degli altri non sono leggibili nemmeno da qui.
 
 ## Pagamento, fattura e account gratuiti
-- Prezzo una tantum: in Europa 12 € + IVA 22% (14,64 €), nel resto del mondo 18 $ senza IVA. Chi si iscrive sceglie «Europa» o «Resto del mondo».
+- Prezzo una tantum: in Europa 13 € IVA inclusa, nel resto del mondo 18 $ senza IVA. Chi si iscrive sceglie «Europa» o «Resto del mondo».
 - Dopo l'accesso compare «Attiva SunMex»: si inseriscono i dati per la fattura e si paga con carta su Stripe. Al ritorno l'app chiede al server di controllare il pagamento su Stripe e apre l'accesso. Se il ritorno non avviene c'è «Ho già pagato».
 - Subito dopo il server crea la fattura su Fatture in Cloud e la manda per email all'iscritto. Se la fattura non riesce l'accesso resta attivo e in Tecnico compare «fattura da fare» con il pulsante per rifarla.
 - Servono, a cura di Eddy, nei Secrets di Supabase: `STRIPE_SECRET_KEY` (chiave limitata: sola lettura delle Checkout Sessions), `FIC_ACCESS_TOKEN` e `FIC_COMPANY_ID` (Fatture in Cloud). Facoltativi: `FIC_VAT_ID_EU`, `FIC_VAT_ID_EXTRA`, `FIC_PAYMENT_ACCOUNT_ID` per fissare aliquote e conto invece di farli trovare da soli.
-- I due Payment Link di Stripe (14,64 € e 18 $) vanno in Tecnico → Pagamenti; dopo il pagamento devono reindirizzare a `https://www.sunmex.site/?pagato={CHECKOUT_SESSION_ID}`.
+- I due Payment Link di Stripe (13 € e 18 $) vanno in Tecnico → Pagamenti; dopo il pagamento devono reindirizzare a `https://www.sunmex.site/?pagato={CHECKOUT_SESSION_ID}`.
 - In Tecnico → «Nuovo account gratuito» si crea un account che entra senza pagare. Su ogni iscritto c'è anche «Rendi gratuito».
 - In Tecnico → «Iscrizioni in tempo reale» si vede a che punto è ogni iscrizione: registrato → email confermata → entrato → pagato → fattura.
 

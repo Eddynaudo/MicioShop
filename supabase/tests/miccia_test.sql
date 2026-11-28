@@ -21,7 +21,7 @@ begin
   perform pg_temp.come(A::text); j := public.mi_me();
   perform pg_temp.ok(j->>'name' = 'Anna Verdi' and (j->>'is_admin')::boolean is false and j->>'help_id' = T::text, 'iscrizione: nome dal modulo, non admin, Assistenza presente');
   perform pg_temp.ok((select privacy_at is not null from mi_users where id = A), 'consenso privacy registrato');
-  perform pg_temp.ok((j->>'access')::boolean is false and (j->>'net_eur')::int = 1200 and (j->>'gross_eur')::int = 1464 and (j->>'usd')::int = 1800 and j->>'region' = 'eu', 'appena iscritto: accesso non attivo, 12 € + IVA = 14,64 € oppure 18 $');
+  perform pg_temp.ok((j->>'access')::boolean is false and (j->>'net_eur')::int = 1066 and (j->>'gross_eur')::int = 1300 and (j->>'usd')::int = 1800 and j->>'region' = 'eu', 'appena iscritto: accesso non attivo, 12 € + IVA = 14,64 € oppure 18 $');
   perform pg_temp.errore('select public.mi_billing(''{"name":"Anna Verdi"}'')', 'dati di fatturazione incompleti rifiutati');
   perform public.mi_billing('{"name":"Anna Verdi","street":"Via Roma 1","postal_code":"16100","city":"Genova","province":"ge","country":"Italia","tax_code":"vrd nna 80a41 d969x"}');
   perform pg_temp.ok((select billing->>'province' = 'GE' and billing->>'tax_code' = 'VRDNNA80A41D969X' from mi_users where id = A), 'dati di fatturazione salvati e ripuliti');
@@ -34,7 +34,7 @@ begin
   perform pg_temp.errore(format('select public.mi_admin_save(%L, ''{"free":true}'')', A), 'un iscritto non si rende gratuito');
   perform pg_temp.come(L::text); perform public.mi_me(); perform pg_temp.come(X::text); perform public.mi_me();
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
-  perform pg_temp.ok(public.mi_srv_paid(A, 'cs_test_anna', 1464, 'EUR'), 'server: pagamento di Anna registrato');
+  perform pg_temp.ok(public.mi_srv_paid(A, 'cs_test_anna', 1300, 'EUR'), 'server: pagamento di Anna registrato');
   perform public.mi_srv_invoice(A, '9001', '12/2026', null);
   perform pg_temp.ok(public.mi_srv_user(A)->>'invoice_id' = '9001' and public.mi_srv_user(A)->'billing'->>'city' = 'Genova', 'server: fattura registrata');
   perform pg_temp.errore(format('select public.mi_srv_paid(%L, ''cs_test_anna'', 1200, ''eur'')', L), 'lo stesso pagamento non vale per un secondo account');
@@ -107,7 +107,7 @@ begin
   perform pg_temp.ok(j->>'name' = 'Assistenza' and (j->>'is_admin')::boolean and (j->>'is_help')::boolean, 'il Tecnico è l''Assistenza');
   j := public.mi_admin_users();
   perform pg_temp.ok(jsonb_array_length(j->'users') = 4 and (j->'stats'->>'iscritti')::int = 4 and j::text like '%anna@prova.it%', 'Tecnico: elenco iscritti con email e numeri');
-  perform pg_temp.ok((j->'stats'->>'paganti')::int = 2 and (j->'stats'->>'gratuiti')::int = 1 and (j->'stats'->>'incasso_eur')::int = 1464 and (j->'stats'->>'incasso_usd')::int = 1800 and (j->'stats'->>'fatture')::int = 1, 'Tecnico: paganti, gratuiti, incasso e fatture');
+  perform pg_temp.ok((j->'stats'->>'paganti')::int = 2 and (j->'stats'->>'gratuiti')::int = 1 and (j->'stats'->>'incasso_eur')::int = 1300 and (j->'stats'->>'incasso_usd')::int = 1800 and (j->'stats'->>'fatture')::int = 1, 'Tecnico: paganti, gratuiti, incasso e fatture');
   perform pg_temp.ok(jsonb_array_length(j->'funnel') = 3 and (select bool_and((fx.v->>'entered')::boolean) from jsonb_array_elements(j->'funnel') fx(v)), 'Tecnico: andamento delle iscrizioni');
   perform pg_temp.errore('select public.mi_admin_config(''{"pay_link":"https://sito-finto.com/paga"}'')', 'link di pagamento non Stripe rifiutato');
   perform public.mi_admin_config('{"pay_link":"https://buy.stripe.com/test_abc123","pay_link_usd":"https://buy.stripe.com/test_usd456"}');
@@ -131,6 +131,53 @@ begin
   perform pg_temp.ok(not exists (select 1 from mi_users where id = A) and not exists (select 1 from mi_messages where sender = A or recipient = A) and not exists (select 1 from mi_chats c where c.a = A or c.b = A), 'account eliminato: spariscono profilo, conversazioni e messaggi');
   perform pg_temp.come(''); set local role anon;
   perform pg_temp.ok((select count(*) from mi_users) = 0 and (select count(*) from mi_messages) = 0, 'il pubblico non legge le tabelle');
+  reset role;
+end $$;
+-- visibilità, blocchi, foto del profilo, prezzo (migrazione 30)
+do $$
+#variable_conflict use_variable
+declare D uuid := '00000000-0000-0000-0000-0000000000b4'; E uuid := '00000000-0000-0000-0000-0000000000b5'; T uuid := '00000000-0000-0000-0000-0000000000a1'; j jsonb; m uuid;
+begin
+  insert into auth.users(id, email, email_confirmed_at, raw_user_meta_data, created_at) values (D, 'dora@prova.it', now(), '{"name":"Dora"}', now()), (E, 'enzo@prova.it', now(), '{"name":"Enzo"}', now());
+  perform pg_temp.come(D::text); perform public.mi_me(); perform pg_temp.come(E::text); perform public.mi_me();
+  update mi_users set free = true where id in (D, E);
+  perform pg_temp.come(D::text); perform public.mi_profile('{"visible": false}');
+  perform pg_temp.ok((public.mi_me()->>'visible')::boolean is false, 'Dora si nasconde');
+  perform pg_temp.come(E::text);
+  perform pg_temp.ok(jsonb_array_length(public.mi_directory('dora')) = 0, 'nascosta: Enzo non la trova in Persone');
+  perform pg_temp.errore(format('select public.mi_send(%L, ''text'', ''ciao'')', D), 'nascosta: un nuovo contatto non può scriverle');
+  perform pg_temp.come(D::text); m := public.mi_send(E, 'text', 'Ciao Enzo');
+  perform pg_temp.ok(m is not null, 'chi è nascosto può scrivere per primo');
+  perform pg_temp.come(E::text);
+  perform pg_temp.ok(jsonb_array_length(public.mi_directory('dora')) = 1 and public.mi_send(D, 'text', 'Ciao Dora') is not null, 'dopo il primo messaggio Enzo la trova e le risponde');
+  perform pg_temp.ok((public.mi_thread(D)->'other'->>'can_write')::boolean, 'conversazione: si può scrivere');
+  perform public.mi_block(D, true);
+  perform pg_temp.ok(not exists (select 1 from mi_messages where (sender = D and recipient = E) or (sender = E and recipient = D)), 'blocco: i messaggi tra i due esplodono subito');
+  perform pg_temp.ok(jsonb_array_length(public.mi_chats_list()->'chats') = 0 and jsonb_array_length(public.mi_directory('dora')) = 0, 'blocco: sparisce da chat e Persone');
+  perform pg_temp.ok(public.mi_blocked_list()->0->>'name' = 'Dora', 'blocco: compare tra le persone bloccate');
+  perform pg_temp.come(D::text);
+  perform pg_temp.errore(format('select public.mi_send(%L, ''text'', ''ehi'')', E), 'bloccata: non può più scrivere a chi l''ha bloccata');
+  perform pg_temp.errore(format('select public.mi_thread(%L)', E), 'bloccata: non apre la conversazione');
+  perform pg_temp.errore(format('select public.mi_block(%L, true)', T), 'l''Assistenza non si blocca');
+  perform pg_temp.come(E::text); perform public.mi_block(D, false);
+  perform pg_temp.come(D::text);
+  perform pg_temp.ok(public.mi_send(E, 'text', 'Grazie') is not null, 'sblocco: si torna a scrivere');
+  perform pg_temp.errore('select public.mi_profile(''{"avatar": "../x"}'')', 'foto: versione non valida rifiutata');
+  perform public.mi_profile('{"avatar": "1795870000000"}');
+  perform pg_temp.ok(public.mi_me()->>'avatar' = '1795870000000' and public.mi_directory('enzo')->0 ? 'avatar', 'foto: salvata e mostrata negli elenchi');
+  perform public.mi_profile('{"avatar": null}');
+  perform pg_temp.ok(public.mi_me()->>'avatar' is null, 'foto: si toglie');
+  j := public.mi_prices();
+  perform pg_temp.ok((j->>'gross_eur')::int = 1300 and (j->>'net_eur')::int = 1066 and (j->>'usd')::int = 1800, 'prezzo: 13 € IVA inclusa in Europa, 18 $ fuori');
+  perform public.mi_away();
+  perform pg_temp.ok((select last_seen < now() - interval '30 seconds' from mi_users where id = D), 'app chiusa: gli avvisi ripartono subito');
+  perform pg_temp.come(''); set local role anon;
+  perform pg_temp.ok((select count(*) from mi_blocks) = 0, 'il pubblico non legge i blocchi');
+  reset role;
+  insert into mi_blocks(blocker, blocked) values (E, D);
+  set local role authenticated; perform pg_temp.come(D::text);
+  perform pg_temp.ok((select count(*) from public.mi_blocks) = 0, 'un iscritto non legge chi lo ha bloccato');
+  perform pg_temp.errore(format('select public.mi_unblock_row(%L, %L)', E, D), 'lo sblocco diretto non è permesso dal browser');
   reset role;
 end $$;
 rollback;

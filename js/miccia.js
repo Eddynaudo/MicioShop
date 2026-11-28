@@ -63,7 +63,8 @@ function ask({ title, text, input, value, okText = "Conferma", danger }) {
   });
 }
 const put = (el, h) => { if (!el || el._h === h) return false; const first = el._h === undefined; el._h = h; if (!first) el.classList.add("still"); el.innerHTML = h; return true; };
-const avatar = (u, cls = "") => `<span class="av ${cls} ${u.is_help ? "help" : ""} ${u.online ? "on" : ""}" style="--h:${u.hue ?? 24}">${u.is_help ? "?" : esc((u.name || "?").trim().charAt(0).toUpperCase())}</span>`;
+const avUrl = (id, v) => `${SUPABASE_URL}/storage/v1/object/public/sunmex-foto/a/${id}.jpg?v=${encodeURIComponent(v)}`;
+const avatar = (u, cls = "") => `<span class="av ${cls} ${u.is_help ? "help" : ""} ${u.online ? "on" : ""} ${u.avatar && !u.is_help ? "pic" : ""}" style="--h:${u.hue ?? 24}">${u.avatar && !u.is_help ? `<img src="${avUrl(u.other || u.id, u.avatar)}" alt="" loading="lazy" decoding="async">` : u.is_help ? "?" : esc((u.name || "?").trim().charAt(0).toUpperCase())}</span>`;
 const I = {
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>', plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   chat: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>', ppl: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3-5.5 6.5-5.5s5.900 1.900 6.500 5.500M16 5a3.500 3.500 0 010 7M18 14.800c2 .700 3.200 2.400 3.600 5.200"/></svg>',
@@ -140,11 +141,14 @@ const FAQ_IT = [
   ["Come funziona il minuto?", "Quando il destinatario tocca un messaggio sigillato parte la miccia: 60 secondi. Può chiuderlo e riaprirlo, ma il tempo non si ferma e non si allunga. Allo scadere il messaggio viene cancellato dai nostri server, allegati compresi, e non è recuperabile da nessuno.", "minuto secondi esplode esplosione scade dura cancella timer miccia"],
   ["Si possono fare screenshot o foto?", "Lo schermo è protetto: il messaggio si vede solo tenendo premuto il dito, appare a strisce che si alternano velocissime (uno screenshot ne cattura circa metà), porta in filigrana nome ed email di chi sta guardando e si oscura appena esci dall'app. Sul computer, il tasto di cattura lo fa esplodere subito. Nessuna app web può però impedire del tutto una foto scattata con un altro telefono: per questo c'è la filigrana.", "screenshot foto cattura schermo fotografare protezione sicuro stamp registra"],
   ["Cosa posso mandare?", "Testi, foto, video, messaggi vocali e file fino a 25 MB. Tutto esplode un minuto dopo l'apertura. Attenzione ai file: se chi lo riceve lo scarica, quella copia resta sul suo dispositivo.", "mandare inviare foto video vocale audio file allegato allegati"],
+  ["Esiste un archivio o un backup?", "No. SunMex non tiene cronologia né copie di riserva: testi, foto, vocali, video e file vengono cancellati dai nostri server un minuto dopo l'apertura (quelli mai aperti dopo 7 giorni) e non restano nemmeno nell'app. Quello che esplode non si recupera, neanche chiedendolo all'assistenza.", "archivio backup cronologia copia salvati storia recuperare conservati"],
+  ["Posso nascondermi o bloccare qualcuno?", "Sì. In Profilo → «Chi può trovarti» togli «Visibile a tutti»: non comparirai più in «Persone» e ti potrà scrivere solo chi ha già una conversazione con te o a cui scrivi tu per primo. Per bloccare una persona apri la conversazione e tocca ⋯ in alto: non potrà più scriverti. La sblocchi dal Profilo.", "nascondere nascosto invisibile visibile bloccare blocco sbloccare privacy molestie"],
+  ["Posso mettere una foto nel profilo?", "Sì: in Profilo tocca il tuo cerchio e scegli un'immagine; la cambi o la togli quando vuoi. La foto la vedono gli altri iscritti accanto al tuo nome.", "foto immagine profilo avatar cambiare"],
   ["Chi può leggere i miei messaggi?", "Solo il destinatario, e solo per un minuto. Dopo l'invio nemmeno tu puoi rivederlo. L'assistenza vede quanti messaggi ci sono, non cosa dicono.", "leggere privacy chi vede assistenza spiare privato sicurezza"],
   ["Posso ritirare un messaggio?", "Sì, finché non è stato aperto: tocca «Ritira» sotto il messaggio e sparisce senza che nessuno lo legga.", "ritirare ritiro annullare cancellare sbagliato eliminare messaggio"],
   ["E se non viene mai aperto?", "Un messaggio non aperto viene cancellato da solo dopo 7 giorni.", "mai aperto non apre giorni scade sette"],
-  ["Quanto costa?", "In Europa 12 € + IVA (14,64 € in tutto); nel resto del mondo 18 $. Si paga una volta sola: niente abbonamento, niente rinnovi. Il pagamento avviene con carta sulla pagina sicura di Stripe, l'accesso si attiva subito e la fattura ti arriva per email.", "costa prezzo pagare pagamento euro dollari abbonamento gratis stripe carta iva fattura"],
-  ["Come trovo le persone?", "In «Persone» vedi i nomi di chi usa SunMex e puoi cercarli. Non serve il numero di telefono: conta il nome scelto all'iscrizione. La tua email non la vede nessuno.", "trovare persone contatti cercare numero telefono nome amici rubrica"],
+  ["Quanto costa?", "In Europa 13 € IVA inclusa; nel resto del mondo 18 $. Si paga una volta sola: niente abbonamento, niente rinnovi. Il pagamento avviene con carta sulla pagina sicura di Stripe, l'accesso si attiva subito e la fattura ti arriva per email.", "costa prezzo pagare pagamento euro dollari abbonamento gratis stripe carta iva fattura"],
+  ["Come trovo le persone?", "In «Persone» vedi i nomi di chi usa SunMex e ha scelto di essere visibile, e puoi cercarli. Non serve il numero di telefono: conta il nome scelto all'iscrizione. La tua email non la vede nessuno.", "trovare persone contatti cercare numero telefono nome amici rubrica"],
   ["Come la installo sul telefono?", "Su iPhone apri il sito con Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Su Android apri il menu di Chrome e scegli «Installa app» o «Aggiungi a schermata Home». Si aprirà come una normale app.", "installare installo scaricare telefono home iphone android icona store"],
   ["Ricevo le notifiche?", "Sì: installa SunMex sul telefono e in Profilo attiva «Notifiche». Ricevi un avviso quando arriva un messaggio, anche ad app chiusa; l'avviso non contiene mai il testo. Su iPhone le notifiche funzionano solo dopo aver aggiunto l'app alla schermata Home.", "notifiche notifica avviso suono avvisa push"],
   ["Posso proteggerla con Face ID o impronta?", "Sì: in Profilo attiva «Face ID o impronta». Da quel momento, su quel telefono, l'app si apre solo con il tuo volto o la tua impronta, anche quando ci rientri dopo qualche secondo.", "face id impronta blocco bloccare volto biometria sblocco proteggere"],
@@ -162,9 +166,16 @@ const PAESI = [["IT", "Italia"], ["AT", "Austria"], ["BE", "Belgio"], ["BG", "Bu
 /* ===== home di presentazione ===== */
 function vLanding() {
   return `<div class="land"><header class="lhead"><div class="logo sm"><i></i></div><div class="brand grow gt" style="font-size:1.35rem">SunMex</div>${langBtn("lnk small")}<button class="btn btn-sm" data-act="amode" data-v="login">Accedi</button></header>
-    <section class="lhero"><div class="logo huge"><i></i></div><span class="pill">12 € + IVA una volta sola · per sempre</span><h1>Messaggi che <span class="gt">esplodono</span><br>dopo un minuto</h1>
-      <p>Scrivi, manda foto, vocali e video. Chi li riceve ha 60 secondi dall'apertura: poi spariscono per sempre, anche dai nostri server.</p>
+    <section class="lhero"><div class="logo huge"><i></i></div><span class="pill">13 € IVA inclusa · una volta sola, per sempre</span><h1>Messaggi che <span class="gt">esplodono</span><br>dopo un minuto</h1>
+      <p>La messaggistica fatta per la privacy. Scrivi, manda foto, vocali e video: chi li riceve ha 60 secondi dall'apertura, poi spariscono per sempre. Nessun archivio, da nessuna parte.</p>
       <div class="cta"><button class="btn btn-pri" data-act="amode" data-v="signup">Crea il tuo account</button><button class="btn" data-act="amode" data-v="login">Ho già un account</button></div></section>
+    <section class="lsec"><div class="privbox"><h2>🔒 Privacy vera: <span class="gt">nessun archivio</span></h2>
+      <ul><li><b>Niente cronologia.</b> Le conversazioni non si accumulano: né sul tuo telefono, né su quello di chi riceve, né sui nostri server.</li>
+        <li><b>Esplode tutto.</b> Testi, foto, vocali, video e file vengono cancellati un minuto dopo l'apertura. Quelli mai aperti, dopo 7 giorni.</li>
+        <li><b>Nessun backup.</b> Non esistono copie di riserva da recuperare: quello che esplode non torna più, nemmeno su richiesta.</li>
+        <li><b>Nessuno legge.</b> Il contenuto lo vede solo chi lo riceve: non il mittente dopo l'invio, non l'assistenza.</li>
+        <li><b>Decidi tu chi ti trova.</b> Puoi nasconderti dall'elenco delle persone e bloccare chi vuoi.</li></ul>
+      <p class="tiny muted">Un file che il destinatario sceglie di scaricare resta sul suo dispositivo, e nessuna app può impedire una foto fatta con un altro telefono: per questo il nome di chi guarda compare in filigrana.</p></div></section>
     <section class="lsec"><div class="lgrid">
       <div class="lcard"><b class="e">💣</b><h3>Un minuto, poi il nulla</h3><p>La miccia parte quando il messaggio viene aperto. Allo scadere esplode e nessuno può più recuperarlo.</p></div>
       <div class="lcard"><b class="e">🛡️</b><h3>Schermo protetto</h3><p>Si legge solo tenendo premuto, a strisce alternate e con il nome di chi guarda in filigrana. Uscendo dall'app si oscura.</p></div>
@@ -174,7 +185,7 @@ function vLanding() {
       <li><b>Scegli a chi scrivere</b><span>Cerca la persona per nome e manda testo, foto, video, vocale o file.</span></li>
       <li><b>Il messaggio resta sigillato</b><span>Nemmeno tu puoi rivederlo. Finché non viene aperto puoi ritirarlo.</span></li>
       <li><b>All'apertura parte la miccia</b><span>60 secondi per leggerlo tenendo premuto. Poi esplode, per sempre.</span></li></ol></section>
-    <section class="lsec"><div class="price"><h2>Un solo pagamento</h2><div class="big gt" style="margin:12px 0 4px">12 €</div><div class="muted">+ IVA in Europa · 18 $ nel resto del mondo<br>una tantum, nessun abbonamento</div>
+    <section class="lsec"><div class="price"><h2>Un solo pagamento</h2><div class="big gt" style="margin:12px 0 4px">13 €</div><div class="muted">IVA inclusa in Europa · 18 $ nel resto del mondo<br>una tantum, nessun abbonamento</div>
       <ul><li>Messaggi, foto, vocali e video senza limiti</li><li>Schermo protetto dalle catture</li><li>Assistenza dentro l'app</li><li>Pagamento sicuro con Stripe e fattura per email</li></ul>
       <button class="btn btn-pri btn-block" data-act="amode" data-v="signup">Inizia adesso</button></div></section>
     <section class="lsec"><h2>Domande frequenti</h2>${FAQ.map(([q, a]) => `<details class="faq"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</section>
@@ -189,7 +200,7 @@ function vPay() {
     <div class="box price"><h2>Attiva SunMex</h2>
       <div class="seg" style="margin:14px 0 6px"><button type="button" class="${w ? "" : "on"}" data-act="preg" data-v="eu">Europa · €</button><button type="button" class="${w ? "on" : ""}" data-act="preg" data-v="world">Resto del mondo · $</button></div>
       <div class="big gt" style="margin:12px 0 4px">${w ? fmtPrice(me.usd, "usd") : fmtPrice(me.gross_eur, "eur")}</div>
-      <div class="muted">${w ? "senza IVA · una volta sola, per sempre" : `${fmtPrice(me.net_eur, "eur")} + IVA ${me.vat_rate}% · una volta sola, per sempre`}</div>
+      <div class="muted">${w ? "senza IVA · una volta sola, per sempre" : `IVA ${me.vat_rate}% inclusa · una volta sola, per sempre`}</div>
       <ul><li>Nessun abbonamento, nessun rinnovo</li><li>Messaggi, foto, vocali e video senza limiti</li><li>Pagamento sicuro con carta su Stripe</li><li>Fattura per email subito dopo</li></ul>
       <div style="text-align:left"><h3 style="margin:6px 0 10px">Dati per la fattura</h3>
         <label class="f"><span>Nome e cognome o ragione sociale</span><input class="in" id="bn" maxlength="120" autocomplete="name" value="${esc(bl.name || "")}"></label>
@@ -261,7 +272,7 @@ const devRows = () => {
   const row = (ic, t, sub, btn) => `<div class="drow"><span class="dic">${ic}</span><div class="grow"><b>${t}</b><div class="small muted">${sub}</div></div>${btn}</div>`, done = `<span class="tag g">✓ attivo</span>`;
   return row("📲", "Installa l'app", Dev.installed() ? "SunMex è installata su questo dispositivo." : Dev.ios() ? "In Safari tocca Condividi <b>⬆︎</b> e poi «Aggiungi alla schermata Home»." : Dev.evt ? "Aggiungila alla schermata Home: si apre come una vera app." : "Apri il menu del browser (⋮) e scegli «Installa app» o «Aggiungi a schermata Home».", Dev.installed() ? done : Dev.evt ? `<button class="btn btn-sm btn-pri" data-act="dinstall">Installa</button>` : "")
     + row("🔐", "Face ID o impronta", Dev.hasLock() ? "L'app si apre solo con il tuo volto o la tua impronta." : "Blocca l'app: per aprirla servirà il tuo volto o la tua impronta.", Dev.hasLock() ? `<button class="btn btn-sm" data-act="dbio" data-v="0">Togli</button>` : `<button class="btn btn-sm btn-pri" data-act="dbio" data-v="1">Attiva</button>`)
-    + row("🔔", "Notifiche", Dev.hasPush() ? "Ricevi un avviso quando arriva un messaggio, anche ad app chiusa." : "Ricevi un avviso quando arriva un messaggio (mai il contenuto).", Dev.hasPush() ? `<button class="btn btn-sm" data-act="dpush" data-v="0">Spegni</button>` : `<button class="btn btn-sm btn-pri" data-act="dpush" data-v="1">Attiva</button>`);
+    + row("🔔", "Notifiche", Dev.hasPush() ? "Ricevi un avviso quando arriva un messaggio, anche ad app chiusa." : "Ricevi un avviso quando arriva un messaggio (mai il contenuto).", Dev.hasPush() ? `<button class="btn btn-sm" data-act="dtest">Prova</button> <button class="btn btn-sm" data-act="dpush" data-v="0">Spegni</button>` : `<button class="btn btn-sm btn-pri" data-act="dpush" data-v="1">Attiva</button>`);
 };
 function onboarding() { sheet(`<h2>Porta SunMex sul telefono</h2><p class="muted small" style="margin:6px 0 4px">Tre passi per usarla al meglio: installala, proteggila e attiva gli avvisi.</p><div id="devbox">${devRows()}</div><button class="btn btn-block" style="margin-top:14px" data-act="sheetx">Fatto</button>`); SS.set("mi_onb", "1"); }
 const refreshDev = () => $$("#devbox").forEach(b => b.innerHTML = devRows());
@@ -300,11 +311,11 @@ function chatsHtml() {
   const row = (c, i) => { const sub = c.unread ? `💣 ${c.unread === 1 ? "1 messaggio da aprire" : c.unread + " messaggi da aprire"}` : c.burning ? "🔥 Sta bruciando…" : c.sent ? `✓ ${c.sent === 1 ? "1 tuo messaggio in attesa" : c.sent + " tuoi messaggi in attesa"}` : c.is_help ? "Scrivici per qualsiasi cosa" : "Nessun messaggio in sospeso";
     return `<button class="item ${c.unread ? "hot" : ""}" style="animation-delay:${Math.min(i, 8) * 40}ms" data-act="open" data-id="${c.other}">${avatar(c)}<span class="grow"><b>${esc(c.name)}</b><span class="sub">${sub}</span></span>${c.unread ? `<span class="badge">${c.unread}</span>` : ""}</button>`; };
   const nudge = !Dev.need() ? "" : `<button class="item nudge" data-act="onb"><span class="av bot">📲</span><span class="grow"><b>${Dev.installed() ? "Attiva le notifiche" : "Installa SunMex sul telefono"}</b><span class="sub">${Dev.installed() ? "Altrimenti non ti accorgi dei nuovi messaggi" : "Così senti le notifiche quando ti scrivono"}</span></span></button>`;
-  const guida = nudge + `<button class="item" data-act="go" data-v="bot"><span class="av bot">🤖</span><span class="grow"><b>Guida SunMex</b><span class="sub">Ti spiego come funziona l'app</span></span></button>`;
+  const guida = nudge;
   return guida + (help ? row({ other: S.me.help_id, name: "Assistenza", is_help: true, unread: 0, burning: 0, sent: 0 }, 0) : "") + list.map(row).join("") +
     (list.length < 2 ? `<div class="empty" style="padding-top:26px"><p>Tocca + per scrivere a qualcuno.<br>Ogni messaggio esplode un minuto dopo l'apertura.</p></div>` : "");
 }
-const vChats = () => topBar("SunMex") + `<div class="scroll" id="list">${chatsHtml()}</div><button class="fab" data-act="go" data-v="people" aria-label="Nuova chat">${I.plus}</button>` + nav();
+const vChats = () => topBar("SunMex") + `<div class="scroll" id="list">${chatsHtml()}</div><button class="fab" data-act="go" data-v="people" aria-label="Nuova chat">${I.plus}</button><button class="botfab" data-act="go" data-v="bot" aria-label="Guida SunMex" title="Guida SunMex">?</button>` + nav();
 const peopleHtml = () => S.people.length ? S.people.map((u, i) => `<button class="item" style="animation-delay:${Math.min(i, 10) * 30}ms" data-act="open" data-id="${u.id}">${avatar(u)}<span class="grow"><b>${esc(u.name)}</b><span class="sub">${u.is_help ? "Assistenza · scrivici per qualsiasi cosa" : u.online ? "In linea" : "Tocca per scrivere"}</span></span></button>`).join("")
   : `<div class="empty"><p>${S.q ? "Nessuno con questo nome." : "Ancora nessun altro iscritto: invita qualcuno a registrarsi."}</p></div>`;
 const vPeople = () => topBar("Persone") + `<div class="scroll"><div class="search">${I.srch}<input class="in" id="pq" placeholder="Cerca per nome" value="${esc(S.q)}" autocomplete="off"></div><div id="plist">${peopleHtml()}</div></div>` + nav();
@@ -320,23 +331,30 @@ function msgHtml(m) {
 const msgsHtml = () => S.thrLoad ? `<div class="empty"><span class="spin"></span></div>` : S.msgs.length ? S.msgs.map(msgHtml).join("") : `<div class="hintbox"><div class="logo big"><i></i></div><p><b>Nessun messaggio in sospeso.</b></p><p>Quello che scrivi resta sigillato finché ${esc(S.other.name)} non lo apre. Da quel momento ha un minuto, poi esplode per sempre.</p></div>`;
 function vThread() {
   const o = S.other;
-  return `<header class="top"><button class="iconbtn" data-act="go" data-v="chats" aria-label="Indietro">${I.back}</button>${avatar(o, "sm")}<div class="grow"><b>${esc(o.name)}</b><div class="tiny muted" id="ostat">${o.is_help ? "Assistenza" : o.online ? "In linea" : "Non in linea"}</div></div></header>
+  return `<header class="top"><button class="iconbtn" data-act="go" data-v="chats" aria-label="Indietro">${I.back}</button>${avatar(o, "sm")}<div class="grow"><b>${esc(o.name)}</b><div class="tiny muted" id="ostat">${o.is_help ? "Assistenza" : o.online ? "In linea" : "Non in linea"}</div></div>${o.is_help ? "" : `<button class="iconbtn" data-act="tmenu" aria-label="Altre azioni">⋯</button>`}</header>
     <div class="msgs" id="msgs">${msgsHtml()}</div>
     <div class="composer" id="composer">${composerHtml()}</div>`;
 }
-const composerHtml = () => S.rec ? `<button class="cbtn" data-act="reccancel" aria-label="Annulla">${I.x}</button><div class="recbar"><i></i><span id="rect">0:00</span><div class="lv" id="reclv">${"<u></u>".repeat(18)}</div></div><button class="cbtn send" data-act="recsend" aria-label="Invia il vocale">${I.send}</button>`
+const composerHtml = () => S.other && S.other.can_write === false ? `<p class="small muted" style="margin:6px auto;text-align:center">Questa persona non riceve messaggi da nuovi contatti.</p>` : S.rec ? `<button class="cbtn" data-act="reccancel" aria-label="Annulla">${I.x}</button><div class="recbar"><i></i><span id="rect">0:00</span><div class="lv" id="reclv">${"<u></u>".repeat(18)}</div></div><button class="cbtn send" data-act="recsend" aria-label="Invia il vocale">${I.send}</button>`
   : `<button class="cbtn" data-act="attach" aria-label="Allega">${I.clip}</button><textarea class="in" id="tx" rows="1" maxlength="4000" placeholder="Scrivi un messaggio…"></textarea><button class="cbtn" data-act="rec" id="micb" aria-label="Registra un vocale">${I.mic}</button><button class="cbtn send" data-act="send" id="sendb" aria-label="Invia" hidden>${I.send}</button>
      <input type="file" id="fmedia" accept="image/*,video/*" hidden><input type="file" id="fcam" accept="image/*" capture="environment" hidden><input type="file" id="ffile" hidden>`;
 
+const blockedHtml = () => S.blocked && S.blocked.length ? `<h3 style="margin:14px 0 6px">Persone bloccate</h3>${S.blocked.map(u => `<div class="drow">${avatar(u, "sm")}<div class="grow"><b>${esc(u.name)}</b></div><button class="btn btn-sm" data-act="unblock" data-id="${u.id}">Sblocca</button></div>`).join("")}` : `<p class="tiny muted" style="margin:12px 0 0">Per bloccare qualcuno apri la conversazione e tocca ⋯ in alto a destra.</p>`;
+async function loadBlocked() { S.blocked = await rpc("mi_blocked_list"); const b = $("#blkbox"); if (b) b.innerHTML = blockedHtml(); }
 function vProfile() {
   const me = S.me;
-  return topBar("Profilo") + `<div class="scroll"><div class="card" style="text-align:center"><div style="display:grid;place-items:center;margin-bottom:12px" id="pav">${avatar(me, "lg")}</div>
+  return topBar("Profilo") + `<div class="scroll"><div class="card" style="text-align:center"><button type="button" class="pavbtn" data-act="pfoto" aria-label="Cambia la foto del profilo"><span id="pav">${avatar(me, "lg")}</span><span class="pavcam">📷</span></button>
+      <div class="small" style="margin:-4px 0 12px"><button type="button" class="lnk small" data-act="pfoto">${me.avatar ? "Cambia foto" : "Aggiungi una foto"}</button>${me.avatar ? ` · <button type="button" class="lnk small" data-act="pfotox">Togli</button>` : ""}</div>
+      <input type="file" id="favatar" accept="image/*" hidden>
       <label class="f" style="text-align:left"><span>Il tuo nome</span><input class="in" id="pn" maxlength="40" value="${esc(me.name)}"></label>
       <label class="f" style="text-align:left"><span>Colore</span><input type="range" class="hue" id="ph" min="0" max="360" value="${me.hue}"></label>
       <button class="btn btn-pri btn-block" data-act="psave">Salva</button><p class="tiny muted" style="margin:12px 0 0">${esc(me.email)}</p></div>
     <div class="card" style="margin-top:14px"><h2>Come funziona</h2><ol class="how small muted"><li>Il messaggio resta <b>sigillato</b> finché chi lo riceve non lo apre.</li><li>Dall'apertura ha <b>60 secondi</b>, poi esplode e viene cancellato per sempre dai nostri server.</li><li>Si legge solo <b>tenendo premuto</b>: appena esci dall'app lo schermo si oscura.</li><li>Finché non è stato aperto puoi <b>ritirarlo</b>.</li></ol>
       <p class="tiny muted" style="margin:0">Nessuna app web può impedire del tutto una foto fatta con un altro telefono: il nome di chi guarda compare in filigrana proprio per scoraggiarla.</p></div>
     <div class="card" style="margin-top:14px"><h2>Password</h2><label class="f" style="margin-top:8px"><span>Nuova password (almeno 8 caratteri)</span>${pwIn("cp", "new-password")}</label><button class="btn" data-act="chpass">Cambia password</button></div>
+    <div class="card" style="margin-top:14px"><h2>Chi può trovarti</h2>
+      <label class="chk" style="margin-top:10px"><input type="checkbox" id="pvis" ${me.visible !== false ? "checked" : ""}><span><b>Visibile a tutti in «Persone»</b><br><span class="small muted">${me.visible !== false ? "Chiunque usa SunMex può trovarti per nome e scriverti." : "Sei nascosto: ti può scrivere solo chi ha già una conversazione con te o a cui scrivi tu per primo."}</span></span></label>
+      <div id="blkbox">${blockedHtml()}</div></div>
     <div class="card" style="margin-top:14px"><h2>Su questo dispositivo</h2><div id="devbox" style="margin-top:6px">${devRows()}</div></div>
     ${me.is_admin ? `<div class="card" style="margin-top:14px"><h2>Sicurezza</h2>${S.hasMfa ? `<p style="margin-top:8px" class="okc">✓ Google Authenticator attivo</p>` : `<p class="muted small" style="margin-top:8px">Proteggi l'area Tecnico con il codice di Google Authenticator.</p><div id="mfabox"><button class="btn" data-act="mfastart">Attiva Google Authenticator</button></div>`}</div>` : ""}
     <div class="card" style="margin-top:14px"><div class="row"><button class="btn grow" data-act="go" data-v="bot">Guida</button><button class="btn grow" data-act="logout">Esci</button></div>
@@ -389,6 +407,7 @@ async function go(v, arg) {
   if (v === "thread") { S.other = arg; S.msgs = []; S.thrLoad = true; render(); await loadThread(true); return; }
   render();
   if (v === "chats") loadChats(); if (v === "people") loadPeople(); if (v === "admin") loadAdmin();
+  if (v === "profile") loadBlocked().catch(() => {});
   if (v === "profile" && S.me.is_admin) { const { data: f } = await sb.auth.mfa.listFactors(); const has = ((f && f.totp) || []).some(x => x.status === "verified"); if (has !== S.hasMfa) { S.hasMfa = has; if (S.view === "profile") render(); } }
 }
 async function loadChats() {
@@ -403,7 +422,7 @@ async function loadAdmin(light) { S.admin = await rpc("mi_admin_users"); const e
   put(el, adminHtml()); }
 async function loadThread(first) {
   const oid = S.other.id; let j; try { j = await rpc("mi_thread", { p_other: oid }); } finally { if (first) S.thrLoad = false; } if (S.view !== "thread" || S.other.id !== oid) return;
-  S.off = new Date(j.now).getTime() - Date.now(); const prev = S.msgs, el = $("#msgs"); S.other = j.other; S.msgs = j.messages;
+  S.off = new Date(j.now).getTime() - Date.now(); const prev = S.msgs, el = $("#msgs"); const cw = (S.other && S.other.can_write === false) !== (j.other.can_write === false); S.other = j.other; S.msgs = j.messages; if (cw && $("#composer")) $("#composer").innerHTML = composerHtml();   // il campo di scrittura si ridisegna solo se cambia il permesso, mai mentre scrivi
   const st = $("#ostat"); if (st) st.textContent = j.other.is_help ? "Assistenza" : j.other.online ? "In linea" : "Non in linea";
   const ids = new Set(S.msgs.map(m => m.id)), gone = prev.filter(m => !ids.has(m.id)), old = new Set(prev.map(m => m.id)), fresh = S.msgs.filter(m => !old.has(m.id));
   for (const m of gone) { const b = $(`[data-m="${m.id}"]`, el); if (b && !b.classList.contains("boom")) explodeBubble(b); }
@@ -467,7 +486,7 @@ async function burnNow(msg) { if (!V.open) return; const id = V.id; explodeVault
 /* difese contro le catture */
 const veil = on => { document.body.classList.toggle("veil", on); if (on && V.hold) V.hold(false); };
 let hiddenAt = 0;
-document.addEventListener("visibilitychange", () => { if (document.hidden) { hiddenAt = Date.now(); veil(true); closeVault(); } else { veil(false); if (S.me && S.me.access && Dev.hasLock() && !S.locked && hiddenAt && Date.now() - hiddenAt > 30000) { S.locked = true; closeSheet(); render(); unlock(true); } else tick(); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { hiddenAt = Date.now(); if (S.me && S.me.access) sb.rpc("mi_away").then(() => {}, () => {}); veil(true); closeVault(); } else { veil(false); if (S.me && S.me.access && Dev.hasLock() && !S.locked && hiddenAt && Date.now() - hiddenAt > 30000) { S.locked = true; closeSheet(); render(); unlock(true); } else tick(); } });
 addEventListener("blur", () => veil(true)); addEventListener("focus", () => veil(false)); addEventListener("pagehide", () => closeVault()); addEventListener("beforeprint", () => closeVault());
 const capKey = e => e.key === "PrintScreen" || e.code === "PrintScreen" || ((e.metaKey || e.ctrlKey) && e.shiftKey && /^[sS345]$/.test(e.key)) || ((e.metaKey || e.ctrlKey) && /^[pP]$/.test(e.key));
 addEventListener("keydown", e => { if (V.open && capKey(e)) { e.preventDefault(); burnNow("Tentativo di cattura: messaggio distrutto"); } });
@@ -523,9 +542,9 @@ function stopRec(send) {
 const OKBTN = `<button class="btn btn-pri btn-block" style="margin-top:14px" data-act="sheetx">Ho capito</button>`;
 const PRIVACY = `<div class="legal"><h2>Informativa sulla privacy (GDPR)</h2><p class="tiny muted">Regolamento (UE) 2016/679 · aggiornata al 28 novembre 2026</p>
   <h3>Titolare del trattamento</h3><p>Myvikon S.r.l., P.IVA 02530810999, Via XX Settembre 3/5, 16121 Genova. Email: info@sunmex.site · PEC: myvikon@pec.it.</p>
-  <h3>Quali dati trattiamo</h3><p>Email, nome scelto, password (conservata cifrata), data di iscrizione e ultimo accesso, accettazione di questa informativa. Per chi paga: i dati di fatturazione che inserisci (nome, indirizzo, eventuale codice fiscale o partita IVA), data, importo, valuta e codice del pagamento (mai i dati della carta, che restano a Stripe). I messaggi e gli allegati restano sui server solo fino all'esplosione: un minuto dopo l'apertura, oppure 7 giorni se nessuno li apre. Poi sono cancellati e non recuperabili.</p>
+  <h3>Quali dati trattiamo</h3><p>Email, nome scelto, foto del profilo se la carichi (la vedono gli altri iscritti), le persone che hai bloccato, password (conservata cifrata), data di iscrizione e ultimo accesso, accettazione di questa informativa. Per chi paga: i dati di fatturazione che inserisci (nome, indirizzo, eventuale codice fiscale o partita IVA), data, importo, valuta e codice del pagamento (mai i dati della carta, che restano a Stripe). I messaggi e gli allegati restano sui server solo fino all'esplosione: un minuto dopo l'apertura, oppure 7 giorni se nessuno li apre. Poi sono cancellati e non recuperabili.</p>
   <h3>Perché e su quale base</h3><p>Per fornirti il servizio di messaggistica e gestire il pagamento (esecuzione del contratto, art. 6.1.b), per la sicurezza del servizio (legittimo interesse, art. 6.1.f) e per gli obblighi fiscali legati al pagamento (obbligo di legge, art. 6.1.c). Nessuna pubblicità, nessuna profilazione, nessuna cessione a terzi.</p>
-  <h3>Chi può vederli</h3><p>Gli altri iscritti vedono solo il tuo nome, mai la tua email. L'assistenza vede nome, email, date e stato del pagamento, non il contenuto dei messaggi. Fornitori che trattano i dati per nostro conto: Supabase (database e archivio), GitHub Pages (pubblicazione del sito), Stripe Payments Europe Ltd. (pagamenti), Fatture in Cloud di TeamSystem S.p.A. (emissione e invio della fattura). Alcuni di questi fornitori possono trattare dati anche fuori dall'Unione Europea con le garanzie previste dal GDPR (clausole contrattuali standard).</p>
+  <h3>Chi può vederli</h3><p>Gli altri iscritti vedono solo il tuo nome e la tua foto, se l'hai messa, mai la tua email; se scegli di non essere visibile ti vede solo chi ha già una conversazione con te. L'assistenza vede nome, email, date e stato del pagamento, non il contenuto dei messaggi. Fornitori che trattano i dati per nostro conto: Supabase (database e archivio), GitHub Pages (pubblicazione del sito), Stripe Payments Europe Ltd. (pagamenti), Fatture in Cloud di TeamSystem S.p.A. (emissione e invio della fattura). Alcuni di questi fornitori possono trattare dati anche fuori dall'Unione Europea con le garanzie previste dal GDPR (clausole contrattuali standard).</p>
   <h3>Per quanto tempo</h3><p>I dati dell'account finché non lo elimini; i dati del pagamento per il tempo richiesto dalla legge fiscale (10 anni); i messaggi come indicato sopra.</p>
   <h3>I tuoi diritti</h3><p>Puoi accedere ai tuoi dati, correggerli, cancellarli, limitarne o opporti al trattamento e chiederne la portabilità. Nome e cancellazione dell'account si gestiscono dal Profilo; per il resto scrivi a info@sunmex.site. Puoi presentare reclamo al Garante per la protezione dei dati personali (www.garanteprivacy.it).</p>
   <h3>Età</h3><p>Il servizio è riservato a chi ha compiuto 18 anni.</p>${OKBTN}</div>`;
@@ -537,7 +556,7 @@ const COOKIE = `<div class="legal"><h2>Cookie policy</h2>
 const TERMS = `<div class="legal"><h2>Condizioni d'uso e di vendita</h2>
   <h3>Chi vende</h3><p>Myvikon S.r.l., P.IVA 02530810999, Via XX Settembre 3/5, 16121 Genova · info@sunmex.site · PEC myvikon@pec.it.</p>
   <h3>Il servizio</h3><p>SunMex è un servizio digitale di messaggistica in cui ogni messaggio viene cancellato un minuto dopo l'apertura. È riservato ai maggiorenni.</p>
-  <h3>Prezzo e pagamento</h3><p>In Europa l'accesso costa 12 € + IVA 22% (14,64 € in totale); fuori dall'Europa costa 18 $ senza IVA. Si paga una sola volta con carta tramite Stripe e dopo il pagamento ricevi la fattura per email. Non ci sono abbonamenti né rinnovi. L'accesso si attiva subito dopo il pagamento e resta valido finché il servizio è attivo e l'account non viene eliminato.</p>
+  <h3>Prezzo e pagamento</h3><p>In Europa l'accesso costa 13 € IVA inclusa (10,66 € + IVA 22%); fuori dall'Europa costa 18 $ senza IVA. Si paga una sola volta con carta tramite Stripe e dopo il pagamento ricevi la fattura per email. Non ci sono abbonamenti né rinnovi. L'accesso si attiva subito dopo il pagamento e resta valido finché il servizio è attivo e l'account non viene eliminato.</p>
   <h3>Recesso</h3><p>Trattandosi di un servizio digitale attivato subito su tua richiesta espressa, con l'attivazione perdi il diritto di recesso previsto per gli acquisti a distanza (art. 59 del Codice del consumo). Se il pagamento è andato a buon fine ma l'accesso non si attiva, scrivi all'assistenza: lo attiviamo o ti rimborsiamo.</p>
   <h3>Regole d'uso</h3><p>Niente minacce, molestie, materiale illecito, spam o usi contrari alla legge. L'assistenza può sospendere o eliminare gli account che violano queste regole, senza rimborso.</p>
   <h3>Limiti del servizio</h3><p>Lo schermo protetto riduce il rischio che un messaggio venga catturato, ma nessuna app web può impedire una foto fatta con un altro dispositivo: non garantiamo che un contenuto non possa essere copiato da chi lo riceve. I file scaricati dal destinatario restano sul suo dispositivo. Il servizio è fornito senza garanzia di disponibilità continua.</p>
@@ -551,6 +570,13 @@ const ACT = {
   lang: () => { LS.set("mi_lang", EN ? "it" : "en"); location.reload(); }, sheetx: () => closeSheet(),
   home: () => { S.land = true; S.sent = ""; render(); },
   unlock: () => unlock(false), onb: () => onboarding(),
+  tmenu: () => sheet(`<h2 style="margin-bottom:14px">${esc(S.other.name)}</h2><button class="btn btn-bad btn-block" data-act="block" data-id="${S.other.id}">🚫 Blocca ${esc(S.other.name)}</button><p class="tiny muted" style="margin:12px 0 0;text-align:center">Non potrà più scriverti, non vi vedrete più nelle liste e i messaggi non ancora esplosi tra voi spariscono subito. Puoi sbloccarlo dal Profilo.</p><button class="btn btn-block" style="margin-top:12px" data-act="sheetx">Annulla</button>`),
+  block: async el => { const n = S.other ? S.other.name : ""; closeSheet(); await rpc("mi_block", { p_other: el.dataset.id, p_on: true }); toast(`${n} è bloccato`); go("chats"); },
+  unblock: async el => { await rpc("mi_block", { p_other: el.dataset.id, p_on: false }); toast("Sbloccato"); await loadBlocked(); },
+  pfoto: () => $("#favatar").click(),
+  pfotox: async () => { await rpc("mi_profile", { p: { avatar: null } }); await sb.storage.from("sunmex-foto").remove([`a/${S.me.id}.jpg`]).catch(() => {}); S.me.avatar = null; render(); toast("Foto tolta"); },
+  dtest: async el => { el.disabled = true; toast("Tra 8 secondi arriva un avviso di prova: esci dall'app per vederlo"); try { const r = await api("prova", { secs: 8 }); const okN = r.invii.filter(x => x.ok).length;
+      toast(okN ? `Avviso consegnato al servizio di notifiche (${okN} dispositivo${okN > 1 ? "i" : ""}). Se non l'hai visto, controlla le notifiche e la modalità Full immersion del telefono.` : `Il servizio di notifiche ha rifiutato l'avviso (codice ${r.invii.map(x => x.status).join(", ")}): spegni e riattiva le notifiche qui sopra.`, !okN); } catch (e) { fail(e); } el.disabled = false; },
   eye: el => { const i = el.previousElementSibling, show = i.type === "password"; i.type = show ? "text" : "password"; el.classList.toggle("on", show); i.focus(); },
   chpass: async el => { const i = $("#cp"), p = i.value; if (p.length < 8) return toast("La password deve avere almeno 8 caratteri", 1); el.disabled = true; const { error } = await sb.auth.updateUser({ password: p }); el.disabled = false; if (error) return fail(error); i.value = ""; i.type = "password"; toast("Password cambiata"); },
   dinstall: async () => { if (!Dev.evt) return; Dev.evt.prompt(); await Dev.evt.userChoice.catch(() => {}); Dev.evt = null; refreshDev(); },
@@ -619,9 +645,20 @@ let qT; document.addEventListener("input", e => {
   const t = e.target; if (t.id === "tx") fitTx();
   if (t.id === "pq") { S.q = t.value; clearTimeout(qT); qT = setTimeout(() => loadPeople().catch(fail), 220); }
   if (t.id === "aq") { S.aq = t.value; put($("#alist"), adminHtml()); }
-  if (t.id === "ph" || t.id === "pn") { const a = $("#pav"); if (a) a.innerHTML = avatar({ name: $("#pn").value, hue: +$("#ph").value, is_help: S.me.is_help }, "lg"); }
+  if (t.id === "ph" || t.id === "pn") { const a = $("#pav"); if (a) a.innerHTML = avatar({ id: S.me.id, avatar: S.me.avatar, name: $("#pn").value, hue: +$("#ph").value, is_help: S.me.is_help }, "lg"); }
 });
-document.addEventListener("change", e => { const t = e.target; if (t.id === "fmedia" || t.id === "fcam") picked(t, false); if (t.id === "ffile") picked(t, true); });
+document.addEventListener("change", e => { const t = e.target; if (t.id === "fmedia" || t.id === "fcam") picked(t, false); if (t.id === "ffile") picked(t, true);
+  if (t.id === "favatar") setPhoto(t).catch(fail);
+  if (t.id === "pvis") rpc("mi_profile", { p: { visible: t.checked } }).then(() => { S.me.visible = t.checked; render(); toast(t.checked ? "Ora tutti possono trovarti" : "Sei nascosto: ti scrive solo chi ha già una conversazione con te"); }, e2 => { t.checked = !t.checked; fail(e2); }); });
+/* foto del profilo: si ritaglia quadrata a 256 px e si carica al posto di quella vecchia */
+async function setPhoto(input) {
+  const f = input.files && input.files[0]; input.value = ""; if (!f) return; if (!f.type.startsWith("image/")) return toast("Scegli un'immagine", 1);
+  toast("Carico la foto…"); const img = await createImageBitmap(f), side = Math.min(img.width, img.height), c = document.createElement("canvas"); c.width = c.height = 256;
+  c.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85)); if (!blob) throw new Error("Non riesco a leggere questa immagine");
+  const up = await sb.storage.from("sunmex-foto").upload(`a/${S.me.id}.jpg`, blob, { contentType: "image/jpeg", upsert: true, cacheControl: "60" }); if (up.error) throw up.error;
+  const v = String(Date.now()); await rpc("mi_profile", { p: { avatar: v } }); S.me.avatar = v; render(); toast("Foto aggiornata");
+}
 
 /* ===== avvio ===== */
 sb.auth.onAuthStateChange((ev) => {
@@ -640,6 +677,13 @@ sb.auth.onAuthStateChange((ev) => {
   if (cs) { history.replaceState(null, "", location.pathname); if (S.me && !S.me.access) await checkPaid(cs); else if (!S.me) { S.land = false; render(); toast("Pagamento fatto? Accedi e tocca «Ho già pagato»"); } }
   if (S.me && S.me.access && Dev.hasLock()) { S.locked = true; render(); unlock(true); }
   else if (S.me && !S.me.blocked && S.me.access && !S.recovery) loadChats().catch(() => {});
-  maybeOnboard();
+  maybeOnboard(); pushSync();
 })();
+/* a ogni apertura: se le notifiche erano attive, si controlla che l'iscrizione del telefono sia ancora quella giusta (iOS a volte la cambia) */
+async function pushSync() {
+  try { if (!S.me || !S.me.access || !Dev.canPush() || Notification.permission !== "granted" || !Dev.hasPush()) return;
+    const reg = await navigator.serviceWorker.ready, key = (await api("vapid")).key; let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(key) });
+    await rpc("mi_push_save", { p_endpoint: sub.endpoint }); } catch (e) { /* si riprova alla prossima apertura */ }
+}
 function maybeOnboard() { if (Dev.need() && !S.me.is_admin && !S.locked && !SS.get("mi_onb")) setTimeout(() => { if (Dev.need() && $("#modal").hidden && !V.open && !SS.get("mi_onb")) onboarding(); }, 1800); }   // a ogni apertura, finché l'app non è installata con le notifiche attive
