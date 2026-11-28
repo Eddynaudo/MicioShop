@@ -1,6 +1,7 @@
 -- Prove di Miccia (database di prova, dopo replay.sh + demo_seed.sql). Tutto dentro una transazione annullata alla fine.
 \set ON_ERROR_STOP 1
 begin;
+delete from auth.users where email like '%@prova.it';
 insert into auth.users(id, email, email_confirmed_at, raw_user_meta_data, created_at) values
  ('00000000-0000-0000-0000-0000000000b1', 'anna@prova.it', now(), '{"name":"Anna Verdi","privacy":true}', now()),
  ('00000000-0000-0000-0000-0000000000b2', 'luca@prova.it', now(), '{"name":"Luca Neri"}', now()),
@@ -20,7 +21,20 @@ begin
   perform pg_temp.come(A::text); j := public.mi_me();
   perform pg_temp.ok(j->>'name' = 'Anna Verdi' and (j->>'is_admin')::boolean is false and j->>'help_id' = T::text, 'iscrizione: nome dal modulo, non admin, Assistenza presente');
   perform pg_temp.ok((select privacy_at is not null from mi_users where id = A), 'consenso privacy registrato');
+  perform pg_temp.ok((j->>'access')::boolean is false and (j->>'price_eur')::int = 1200 and (j->>'price_usd')::int = 1500, 'appena iscritto: accesso non attivo, prezzo 12 € / 15 $');
+  perform pg_temp.errore('select public.mi_directory()', 'senza pagamento niente elenco');
+  perform pg_temp.errore(format('select public.mi_send(%L, ''text'', ''ciao'')', T), 'senza pagamento non si scrive');
+  perform pg_temp.errore(format('select public.mi_srv_paid(%L, ''cs_x'', 1200, ''eur'')', A), 'il pagamento non si registra dal browser');
+  perform pg_temp.errore(format('select public.mi_srv_free(%L, ''Anna'', %L)', A, A), 'non ci si regala l''accesso da soli');
+  perform pg_temp.errore(format('select public.mi_admin_save(%L, ''{"free":true}'')', A), 'un iscritto non si rende gratuito');
   perform pg_temp.come(L::text); perform public.mi_me(); perform pg_temp.come(X::text); perform public.mi_me();
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform pg_temp.ok(public.mi_srv_paid(A, 'cs_test_anna', 1200, 'EUR'), 'server: pagamento di Anna registrato');
+  perform pg_temp.errore(format('select public.mi_srv_paid(%L, ''cs_test_anna'', 1200, ''eur'')', L), 'lo stesso pagamento non vale per un secondo account');
+  perform public.mi_srv_free(L, 'Luca Neri', T);
+  perform pg_temp.ok(public.mi_srv_paid(X, 'cs_test_spia', 1500, 'usd'), 'server: pagamento in dollari registrato');
+  perform pg_temp.come(A::text);
+  perform pg_temp.ok((public.mi_me()->>'access')::boolean, 'dopo il pagamento: accesso attivo');
   perform pg_temp.come(A::text); j := public.mi_directory('');
   perform pg_temp.ok(jsonb_array_length(j) = 3 and j->0->>'name' = 'Assistenza' and j::text not like '%@%', 'elenco: Assistenza in cima, nessuna email');
   perform pg_temp.ok(jsonb_array_length(public.mi_directory('luc')) = 1, 'ricerca per nome');
@@ -66,10 +80,15 @@ begin
   perform pg_temp.errore(format('select public.mi_can_delete(%L)', L), 'un iscritto non elimina gli altri');
   perform pg_temp.ok(public.mi_can_delete(A), 'un iscritto può eliminare il proprio account');
   perform pg_temp.errore('select public.mi_srv_trash()', 'la coda dei file è solo del server');
+  perform pg_temp.errore('select public.mi_admin_config(''{"pay_link":""}'')', 'un iscritto non cambia il link di pagamento');
   perform pg_temp.come(T::text); j := public.mi_me();
   perform pg_temp.ok(j->>'name' = 'Assistenza' and (j->>'is_admin')::boolean and (j->>'is_help')::boolean, 'il Tecnico è l''Assistenza');
   j := public.mi_admin_users();
   perform pg_temp.ok(jsonb_array_length(j->'users') = 4 and (j->'stats'->>'iscritti')::int = 4 and j::text like '%anna@prova.it%', 'Tecnico: elenco iscritti con email e numeri');
+  perform pg_temp.ok((j->'stats'->>'paganti')::int = 2 and (j->'stats'->>'gratuiti')::int = 1 and (j->'stats'->>'incasso_eur')::int = 1200 and (j->'stats'->>'incasso_usd')::int = 1500, 'Tecnico: paganti, gratuiti e incasso');
+  perform pg_temp.errore('select public.mi_admin_config(''{"pay_link":"https://sito-finto.com/paga"}'')', 'link di pagamento non Stripe rifiutato');
+  perform public.mi_admin_config('{"pay_link":"https://buy.stripe.com/test_abc123"}');
+  perform pg_temp.ok(public.mi_me()->>'pay_link' = 'https://buy.stripe.com/test_abc123', 'link di pagamento Stripe salvato');
   perform pg_temp.ok(j::text not like '%4471%' and j::text not like '%vecchio%', 'Tecnico: non legge i messaggi degli altri');
   perform pg_temp.errore(format('select public.mi_open(%L)', m1), 'Tecnico: non apre i messaggi degli altri');
   perform public.mi_admin_save(X, '{"name":"Spia Rinominata","blocked":true}');

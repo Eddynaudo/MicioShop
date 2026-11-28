@@ -1,6 +1,8 @@
 // Miccia · funzione server (Supabase Edge Function "miccia")
 // Azioni: pulisci (toglie dall'archivio i file dei messaggi esplosi), elimina_me (cancella il proprio account),
-// elimina_utente (solo Tecnico: cancella un iscritto). Chi può fare cosa lo decide il database (mi_can_delete).
+// elimina_utente (solo Tecnico: cancella un iscritto), crea_utente (solo Tecnico: account gratuito),
+// verifica (controlla su Stripe il pagamento una tantum e attiva l'accesso). Chi può fare cosa lo decide il database.
+// La chiave di Stripe (STRIPE_SECRET_KEY, meglio se limitata alla sola lettura delle Checkout Sessions) sta solo nei Secrets di Supabase.
 const URL_DB = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -41,6 +43,57 @@ async function elimina(id: string, jwt: string) {
   return { ok: true };
 }
 
+// ===== pagamento una tantum =====
+const STRIPE = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
+const STRIPE_URL = Deno.env.get("STRIPE_API_URL") ?? "https://api.stripe.com";
+const PRICE: Record<string, number> = { eur: 1200, usd: 1500 };
+async function stripe(path: string) {
+  if (!STRIPE) throw new Fail("I pagamenti non sono ancora collegati: scrivi all'assistenza", 503);
+  const r = await fetch(STRIPE_URL + path, { headers: { Authorization: `Bearer ${STRIPE}` } });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Fail(r.status === 404 ? "Pagamento non trovato" : "Stripe non risponde: riprova tra poco", r.status === 404 ? 404 : 502);
+  return j;
+}
+const pagata = (s: any) => s && s.mode === "payment" && s.status === "complete" && s.payment_status === "paid" && PRICE[s.currency] !== undefined && Number(s.amount_total) >= PRICE[s.currency];
+async function verifica(body: any, uid: string, jwt: string) {
+  const me = await rpc("mi_me", {}, jwt);
+  if (me.access) return { ok: true, access: true };
+  let s: any = null;
+  const sid = String(body.session_id ?? "");
+  if (sid) {
+    if (!/^cs_[A-Za-z0-9_]{10,200}$/.test(sid)) throw new Fail("Riferimento del pagamento non valido");
+    s = await stripe(`/v1/checkout/sessions/${sid}`);
+    const mine = s.client_reference_id === uid || String(s.customer_details?.email ?? "").toLowerCase() === me.email;
+    if (!mine) throw new Fail("Questo pagamento appartiene a un altro account", 403);
+  } else {   // «Ho già pagato»: si cerca tra i pagamenti completati con la stessa email o lo stesso account
+    const l = await stripe(`/v1/checkout/sessions?status=complete&limit=20&customer_details[email]=${encodeURIComponent(me.email)}`);
+    s = (l.data ?? []).find((x: any) => pagata(x) && (!x.client_reference_id || x.client_reference_id === uid)) ?? null;
+    if (!s) throw new Fail("Non trovo ancora un pagamento a tuo nome. Se hai appena pagato aspetta un minuto e riprova.", 404);
+  }
+  if (!pagata(s)) throw new Fail("Il pagamento non risulta completato", 402);
+  await rpc("mi_srv_paid", { p_user: uid, p_ref: s.id, p_amount: Number(s.amount_total), p_currency: s.currency });
+  return { ok: true, access: true };
+}
+// ===== account gratuito creato dal Tecnico =====
+async function creaUtente(body: any, uid: string, jwt: string) {
+  if ((await rpc("mi_is_admin", {}, jwt)) !== true) throw new Fail("Permesso negato", 403);
+  const name = String(body.name ?? "").trim().slice(0, 40), email = String(body.email ?? "").trim().toLowerCase(), pw = String(body.password ?? "");
+  if (name.length < 2) throw new Fail("Scrivi il nome");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Fail("Email non valida");
+  if (pw && pw.length < 8) throw new Fail("La password provvisoria deve avere almeno 8 caratteri");
+  const password = pw || crypto.randomUUID() + "Aa1!";
+  const r = await fetch(`${URL_DB}/auth/v1/admin/users`, { method: "POST", headers: SRV, body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { name, app: "miccia", creato_da: "tecnico" } }) });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Fail(/already|registered|exists/i.test(JSON.stringify(j)) ? "Questa email è già registrata" : "Non riesco a creare l'account: riprova", 400);
+  await rpc("mi_srv_free", { p_user: j.id ?? j.user?.id, p_name: name, p_by: uid });
+  let mail = false;
+  if (!pw) {   // senza password provvisoria: parte la mail per sceglierla
+    const m = await fetch(`${URL_DB}/auth/v1/recover`, { method: "POST", headers: { apikey: ANON || SERVICE, "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+    mail = m.ok;
+  }
+  return { ok: true, mail };
+}
+
 Deno.serve(async (req) => {
   const h = cors(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: h });
@@ -52,6 +105,8 @@ Deno.serve(async (req) => {
     if (action === "pulisci") return new Response(JSON.stringify({ ok: true, tolti: await pulisci() }), { headers: h });
     let uid = ""; try { uid = JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sub ?? ""; } catch { uid = ""; }
     if (!uid) throw new Fail("Accedi per continuare", 403);
+    if (action === "verifica") return new Response(JSON.stringify(await verifica(body, uid, jwt)), { headers: h });
+    if (action === "crea_utente") return new Response(JSON.stringify(await creaUtente(body, uid, jwt)), { headers: h });
     if (action === "elimina_me") return new Response(JSON.stringify(await elimina(uid, jwt)), { headers: h });
     if (action === "elimina_utente") return new Response(JSON.stringify(await elimina(String(body.id ?? ""), jwt)), { headers: h });
     throw new Fail("Azione non valida");

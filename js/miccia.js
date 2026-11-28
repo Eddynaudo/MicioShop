@@ -70,7 +70,7 @@ function boom(x, y, big) {
 }
 
 /* ===== stato ===== */
-const S = { me: null, mfa: false, recovery: false, view: "chats", auth: "login", sent: "", other: null, chats: [], msgs: [], off: 0, people: [], q: "", admin: null, aq: "", unread: -1, busy: false, rec: null };
+const S = { me: null, mfa: false, recovery: false, land: true, bot: [], view: "chats", auth: "login", sent: "", other: null, chats: [], msgs: [], off: 0, people: [], q: "", admin: null, aq: "", unread: -1, busy: false, rec: null };
 const now = () => Date.now() + S.off;
 const secsLeft = exp => (new Date(exp).getTime() - now()) / 1000;
 
@@ -80,10 +80,112 @@ async function loadMe() {
   const { data: a } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
   if (a && a.nextLevel === "aal2" && a.currentLevel !== "aal2") { S.mfa = true; return; }
   const me = await rpc("mi_me", {}); S.off = new Date(me.now).getTime() - Date.now(); S.me = me; S.aal2 = !!a && a.currentLevel === "aal2";
-  if (!me.blocked) { subscribe(); api("pulisci").catch(() => {}); }
+  if (!me.blocked && me.access) { subscribe(); api("pulisci").catch(() => {}); }
 }
 let chan = null;
 function subscribe() { try { if (chan) sb.removeChannel(chan); chan = sb.channel("miccia-" + S.me.id).on("postgres_changes", { event: "*", schema: "public", table: "mi_signals", filter: "user_id=eq." + S.me.id }, () => tick()).subscribe(); } catch (e) { /* resta il controllo periodico */ } }
+
+/* ===== cielo stellato: stelle che brillano e una cometa ogni tanto (20 fotogrammi al secondo, fermo se la pagina non si vede) ===== */
+(function sky() {
+  const c = $("#sky"); if (!c) return; const g = c.getContext("2d"); let W = 0, H = 0, stars = [], comet = null, next = 2500, last = 0; const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function draw(t) {
+    g.clearRect(0, 0, W, H);
+    for (const s of stars) { const a = 0.3 + 0.7 * Math.abs(Math.sin(s.p + t * 0.001 * s.s)); g.globalAlpha = a; g.fillStyle = s.o ? "#ffb066" : "#fff"; g.beginPath(); g.arc(s.x, s.y, s.r, 0, 7); g.fill();
+      if (s.r > 1.4 && a > 0.8) { g.globalAlpha = a * 0.45; g.fillRect(s.x - 5, s.y - 0.4, 10, 0.8); g.fillRect(s.x - 0.4, s.y - 5, 0.8, 10); } }
+    if (comet) { comet.x += comet.vx; comet.y += comet.vy; comet.l -= 0.011; const tx = comet.x - comet.vx * 18, ty = comet.y - comet.vy * 18, gr = g.createLinearGradient(comet.x, comet.y, tx, ty);
+      gr.addColorStop(0, `rgba(255,240,210,${Math.max(0, comet.l)})`); gr.addColorStop(0.25, `rgba(255,150,50,${Math.max(0, comet.l) * 0.6})`); gr.addColorStop(1, "rgba(255,90,0,0)");
+      g.globalAlpha = 1; g.strokeStyle = gr; g.lineWidth = 2.2; g.lineCap = "round"; g.beginPath(); g.moveTo(comet.x, comet.y); g.lineTo(tx, ty); g.stroke();
+      if (comet.l <= 0 || comet.y > H + 80 || comet.x > W + 200 || comet.x < -200) comet = null; }
+    g.globalAlpha = 1;
+  }
+  function size() { const d = Math.min(1.5, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * d; c.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+    stars = Array.from({ length: Math.min(170, Math.round(W * H / 5200)) }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() < 0.07 ? 1.6 : Math.random() * 0.9 + 0.3, p: Math.random() * 6.28, s: 0.5 + Math.random() * 1.9, o: Math.random() < 0.14 })); draw(0); }
+  function loop(t) { requestAnimationFrame(loop); if (document.hidden || t - last < 50) return; last = t;
+    if (!comet && t > next) { const l = Math.random() < 0.5; comet = { x: l ? -20 : W * (0.35 + Math.random() * 0.7), y: Math.random() * H * 0.45, vx: (l ? 1 : -1) * (5 + Math.random() * 4), vy: 2.4 + Math.random() * 2.6, l: 1 }; next = t + 5000 + Math.random() * 9000; }
+    draw(t); }
+  let rT; addEventListener("resize", () => { clearTimeout(rT); rT = setTimeout(size, 150); }); size(); if (!still) requestAnimationFrame(loop);
+})();
+
+/* ===== domande frequenti: le stesse nella home e nella guida dentro l'app ===== */
+const FAQ = [
+  ["Che cos'è Miccia?", "È un'app di messaggi privati. Ogni messaggio resta sigillato finché chi lo riceve non lo apre; da quel momento ha un minuto di vita, poi esplode e viene cancellato per sempre.", "cos cosa miccia app serve"],
+  ["Come funziona il minuto?", "Quando il destinatario tocca un messaggio sigillato parte la miccia: 60 secondi. Può chiuderlo e riaprirlo, ma il tempo non si ferma e non si allunga. Allo scadere il messaggio viene cancellato dai nostri server, allegati compresi, e non è recuperabile da nessuno.", "minuto secondi esplode esplosione scade dura cancella timer miccia"],
+  ["Si possono fare screenshot o foto?", "Lo schermo è protetto: il messaggio si vede solo tenendo premuto il dito, appare a strisce che si alternano velocissime (uno screenshot ne cattura circa metà), porta in filigrana nome ed email di chi sta guardando e si oscura appena esci dall'app. Sul computer, il tasto di cattura lo fa esplodere subito. Nessuna app web può però impedire del tutto una foto scattata con un altro telefono: per questo c'è la filigrana.", "screenshot foto cattura schermo fotografare protezione sicuro stamp registra"],
+  ["Cosa posso mandare?", "Testi, foto, video, messaggi vocali e file fino a 25 MB. Tutto esplode un minuto dopo l'apertura. Attenzione ai file: se chi lo riceve lo scarica, quella copia resta sul suo dispositivo.", "mandare inviare foto video vocale audio file allegato allegati"],
+  ["Chi può leggere i miei messaggi?", "Solo il destinatario, e solo per un minuto. Dopo l'invio nemmeno tu puoi rivederlo. L'assistenza vede quanti messaggi ci sono, non cosa dicono.", "leggere privacy chi vede assistenza spiare privato sicurezza"],
+  ["Posso ritirare un messaggio?", "Sì, finché non è stato aperto: tocca «Ritira» sotto il messaggio e sparisce senza che nessuno lo legga.", "ritirare ritiro annullare cancellare sbagliato eliminare messaggio"],
+  ["E se non viene mai aperto?", "Un messaggio non aperto viene cancellato da solo dopo 7 giorni.", "mai aperto non apre giorni scade sette"],
+  ["Quanto costa?", "12 € (oppure 15 $) una volta sola: niente abbonamento, niente rinnovi. Il pagamento avviene con carta sulla pagina sicura di Stripe e l'accesso si attiva subito dopo.", "costa prezzo pagare pagamento euro dollari abbonamento gratis stripe carta"],
+  ["Come trovo le persone?", "In «Persone» vedi i nomi di chi usa Miccia e puoi cercarli. Non serve il numero di telefono: conta il nome scelto all'iscrizione. La tua email non la vede nessuno.", "trovare persone contatti cercare numero telefono nome amici rubrica"],
+  ["Come la installo sul telefono?", "Su iPhone apri il sito con Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Su Android apri il menu di Chrome e scegli «Installa app» o «Aggiungi a schermata Home». Si aprirà come una normale app.", "installare installo scaricare telefono home iphone android icona store"],
+  ["Ricevo le notifiche?", "L'app ti avvisa con suono, vibrazione e numero sull'icona mentre è aperta. Ad app chiusa non arrivano notifiche: aprila per vedere se c'è qualcosa da aprire.", "notifiche notifica avviso suono avvisa"],
+  ["Ho dimenticato la password", "Nella schermata di accesso tocca «Password dimenticata?»: ricevi per email un link per sceglierne una nuova.", "password dimenticata dimenticato accesso entrare recuperare reset"],
+  ["Come cambio nome o colore?", "Vai in Profilo: lì cambi il nome che vedono gli altri e il colore del tuo cerchio.", "nome colore profilo cambiare cambio avatar"],
+  ["Come elimino il mio account?", "In Profilo tocca «Elimina il mio account»: spariscono per sempre profilo, conversazioni e messaggi. Il pagamento una tantum non è rimborsabile dopo l'attivazione.", "eliminare elimino account cancellare dati rimborso recesso"],
+  ["Come contatto l'assistenza?", "In cima alle chat trovi sempre «Assistenza»: scrivici da lì. Anche quei messaggi esplodono dopo un minuto.", "assistenza aiuto help contatto contattare problema supporto umano"]
+];
+const fmtPrice = (c, cur) => (c / 100).toLocaleString("it-IT", { minimumFractionDigits: c % 100 ? 2 : 0 }) + (cur === "usd" ? " $" : " €");
+
+/* ===== home di presentazione ===== */
+function vLanding() {
+  return `<div class="land"><header class="lhead"><div class="logo sm"><i></i></div><div class="brand grow gt" style="font-size:1.35rem">Miccia</div><button class="btn btn-sm" data-act="amode" data-v="login">Accedi</button></header>
+    <section class="lhero"><div class="logo huge"><i></i></div><span class="pill">12 € una volta sola · per sempre</span><h1>Messaggi che <span class="gt">esplodono</span><br>dopo un minuto</h1>
+      <p>Scrivi, manda foto, vocali e video. Chi li riceve ha 60 secondi dall'apertura: poi spariscono per sempre, anche dai nostri server.</p>
+      <div class="cta"><button class="btn btn-pri" data-act="amode" data-v="signup">Crea il tuo account</button><button class="btn" data-act="amode" data-v="login">Ho già un account</button></div></section>
+    <section class="lsec"><div class="lgrid">
+      <div class="lcard"><b class="e">💣</b><h3>Un minuto, poi il nulla</h3><p>La miccia parte quando il messaggio viene aperto. Allo scadere esplode e nessuno può più recuperarlo.</p></div>
+      <div class="lcard"><b class="e">🛡️</b><h3>Schermo protetto</h3><p>Si legge solo tenendo premuto, a strisce alternate e con il nome di chi guarda in filigrana. Uscendo dall'app si oscura.</p></div>
+      <div class="lcard"><b class="e">☀️</b><h3>Niente numero di telefono</h3><p>Ci si trova per nome. La tua email resta nascosta agli altri e i messaggi non li legge nemmeno l'assistenza.</p></div></div></section>
+    <section class="lsec"><h2>Come funziona</h2><ol class="steps">
+      <li><b>Crea l'account</b><span>Nome, email e password. Poi attivi l'accesso con un pagamento unico.</span></li>
+      <li><b>Scegli a chi scrivere</b><span>Cerca la persona per nome e manda testo, foto, video, vocale o file.</span></li>
+      <li><b>Il messaggio resta sigillato</b><span>Nemmeno tu puoi rivederlo. Finché non viene aperto puoi ritirarlo.</span></li>
+      <li><b>All'apertura parte la miccia</b><span>60 secondi per leggerlo tenendo premuto. Poi esplode, per sempre.</span></li></ol></section>
+    <section class="lsec"><div class="price"><h2>Un solo pagamento</h2><div class="big gt" style="margin:12px 0 4px">12 €</div><div class="muted">oppure 15 $ · una tantum, nessun abbonamento</div>
+      <ul><li>Messaggi, foto, vocali e video senza limiti</li><li>Schermo protetto dalle catture</li><li>Assistenza dentro l'app</li><li>Pagamento sicuro con Stripe</li></ul>
+      <button class="btn btn-pri btn-block" data-act="amode" data-v="signup">Inizia adesso</button></div></section>
+    <section class="lsec"><h2>Domande frequenti</h2>${FAQ.map(([q, a]) => `<details class="faq"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</section>
+    <footer class="lfoot"><button class="lnk small" data-act="privacy">Privacy (GDPR)</button> · <button class="lnk small" data-act="cookie">Cookie</button> · <button class="lnk small" data-act="terms">Condizioni</button><br>
+      Myvikon S.r.l. · P.IVA 02530810999 · Via XX Settembre 3/5, 16121 Genova<br>info@myvikon.it · PEC myvikon@pec.it</footer></div>`;
+}
+
+/* ===== attivazione dell'accesso (pagamento una tantum con Stripe) ===== */
+function vPay() {
+  const me = S.me;
+  return `<div class="auth"><div class="hero"><div class="logo big"><i></i></div><h1 class="gt" style="font-size:2rem">Ciao ${esc(me.name)}!</h1><p class="muted">Manca solo un passo per entrare.</p></div>
+    <div class="box price"><h2>Attiva Miccia</h2><div class="big gt" style="margin:12px 0 4px">${fmtPrice(me.price_eur, "eur")}</div><div class="muted">oppure ${fmtPrice(me.price_usd, "usd")} · una volta sola, per sempre</div>
+      <ul><li>Nessun abbonamento, nessun rinnovo</li><li>Messaggi, foto, vocali e video senza limiti</li><li>Pagamento sicuro con carta su Stripe</li></ul>
+      <label class="chk" style="text-align:left"><input type="checkbox" id="payok"><span>Chiedo l'attivazione immediata del servizio e so che, una volta attivato, non potrò più esercitare il diritto di recesso (<button type="button" class="lnk" style="padding:0" data-act="terms">condizioni</button>).</span></label>
+      <button class="btn btn-pri btn-block" data-act="pay">Paga e attiva</button>
+      <button class="btn btn-block" style="margin-top:10px" data-act="paid">Ho già pagato</button></div>
+    <p class="small muted" style="margin-top:16px;text-align:center">Accesso come ${esc(me.email)} · <button class="lnk small" data-act="logout">Esci</button></p></div>`;
+}
+async function checkPaid(session_id) {
+  toast("Controllo il pagamento…");
+  try { await api("verifica", session_id ? { session_id } : {}); await loadMe(); S.view = "chats"; render(); if (S.me && S.me.access) { boom(innerWidth / 2, innerHeight / 2.4, true); toast("Pagamento ricevuto: benvenuto su Miccia!"); loadChats().catch(() => {}); } }
+  catch (e) { fail(e); }
+}
+
+/* ===== guida: un piccolo bot che risponde alle domande sul funzionamento (tutto dentro l'app, senza server) ===== */
+const BOT = { name: "Guida Miccia", bot: true };
+function botAnswer(text) {
+  const words = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(w => w.length > 2); let best = null, score = 0;
+  for (const f of FAQ) { const keys = (f[2] + " " + f[0]).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); let n = 0; for (const w of words) if (keys.includes(w)) n += w.length > 4 ? 2 : 1; if (n > score) { score = n; best = f; } }
+  if (/^(ciao|salve|buongiorno|buonasera|hey|ehi)\b/i.test(text.trim()) && score < 2) return "Ciao! Sono la guida di Miccia. Chiedimi come funziona il minuto, cosa puoi mandare, quanto costa… oppure tocca una delle domande qui sotto.";
+  if (/grazie/i.test(text) && score < 2) return "Di niente! Se ti serve altro sono qui.";
+  return best && score >= 2 ? best[1] : "Questa non la so. Prova con una delle domande qui sotto, oppure scrivi all'Assistenza: la trovi in cima alle chat e ti risponde una persona.";
+}
+const botHtml = () => S.bot.map(m => m.me ? `<div class="b botme">${esc(m.t)}</div>` : `<div class="b bot">${m.wait ? `<span class="dots"><i></i><i></i><i></i></span>` : esc(m.t)}</div>`).join("");
+function vBot() {
+  if (!S.bot.length) S.bot.push({ t: `Ciao ${S.me.name}! Sono la guida di Miccia ☀️ Ti spiego come funziona l'app: tocca una domanda o scrivimela.` });
+  return `<header class="top"><button class="iconbtn" data-act="go" data-v="chats" aria-label="Indietro">${I.back}</button><span class="av sm bot">🤖</span><div class="grow"><b>Guida Miccia</b><div class="tiny muted">Risponde subito · non è una persona</div></div></header>
+    <div class="msgs" id="msgs">${botHtml()}</div><div class="chips">${FAQ.map((f, i) => `<button data-act="botq" data-i="${i}">${esc(f[0])}</button>`).join("")}</div>
+    <div class="composer"><textarea class="in" id="btx" rows="1" maxlength="300" placeholder="Fai una domanda…"></textarea><button class="cbtn send" data-act="botsend" aria-label="Invia">${I.send}</button></div>`;
+}
+function botAsk(q) {
+  q = q.trim(); if (!q) return; S.bot.push({ me: true, t: q }, { wait: true }); const el = $("#msgs"); el.innerHTML = botHtml(); el.scrollTop = el.scrollHeight; sfx.out();
+  setTimeout(() => { S.bot.pop(); S.bot.push({ t: botAnswer(q) }); if (S.view !== "bot") return; const e = $("#msgs"); e.innerHTML = botHtml(); $$(".b", e).slice(0, -1).forEach(b => b.style.animation = "none"); e.scrollTop = e.scrollHeight; sfx.in(); }, 650);
+}
 
 /* ===== accesso ===== */
 function vAuth() {
@@ -93,17 +195,17 @@ function vAuth() {
   if (S.me && S.me.blocked) return `<div class="auth">${hero}<div class="box card" style="text-align:center"><h2>Account sospeso</h2><p class="muted" style="margin-top:8px">Il tuo account è stato sospeso dall'assistenza.</p><button class="btn btn-block" data-act="logout">Esci</button></div></div>`;
   if (S.sent) return `<div class="auth">${hero}<div class="box card" style="text-align:center"><div style="font-size:3rem">📬</div><h2>Controlla la posta</h2><p class="muted" style="margin-top:8px">${S.sent}</p><button class="btn btn-block" data-act="amode" data-v="login">Torna all'accesso</button></div></div>`;
   const f = S.auth;
-  return `<div class="auth">${hero}<div class="feat"><div><b>💣</b>Esplode 60 secondi dopo l'apertura</div><div><b>🛡️</b>Schermo protetto dalle catture</div><div><b>🎙️</b>Testi, foto, vocali, video</div></div>
+  return `<div class="auth">${hero}
     <div class="box card">${f === "forgot" ? `<h2 style="margin-bottom:14px">Password dimenticata</h2>` : `<div class="seg"><button type="button" class="${f === "login" ? "on" : ""}" data-act="amode" data-v="login">Accedi</button><button type="button" class="${f === "signup" ? "on" : ""}" data-act="amode" data-v="signup">Registrati</button></div>`}
     <form id="f" novalidate>
       ${f === "signup" ? `<label class="f"><span>Il tuo nome (lo vedranno gli altri)</span><input class="in" id="sn" maxlength="40" autocomplete="name" required></label>` : ""}
       <label class="f"><span>Email</span><input class="in" id="se" type="${f === "login" ? "text" : "email"}" inputmode="email" autocomplete="${f === "login" ? "username" : "email"}" autocapitalize="off" spellcheck="false" required></label>
       ${f !== "forgot" ? `<label class="f"><span>Password${f === "signup" ? " (almeno 8 caratteri)" : ""}</span><input class="in" id="sp" type="password" autocomplete="${f === "signup" ? "new-password" : "current-password"}" required></label>` : ""}
-      ${f === "signup" ? `<label class="chk"><input type="checkbox" id="spr"><span>Ho letto l'<button type="button" class="lnk" style="padding:0" data-act="privacy">informativa sulla privacy</button> e accetto le regole d'uso.</span></label>` : ""}
+      ${f === "signup" ? `<label class="chk"><input type="checkbox" id="spr"><span>Ho letto l'<button type="button" class="lnk" style="padding:0" data-act="privacy">informativa sulla privacy</button> e accetto le <button type="button" class="lnk" style="padding:0" data-act="terms">condizioni d'uso e di vendita</button>.</span></label>` : ""}
       <button class="btn btn-pri btn-block" data-act="${f}">${f === "login" ? "Entra" : f === "signup" ? "Crea il mio account" : "Mandami il link"}</button>
     </form>
     <p class="small" style="text-align:center;margin:14px 0 0">${f === "login" ? `<button type="button" class="lnk" data-act="amode" data-v="forgot">Password dimenticata?</button>` : f === "forgot" ? `<button type="button" class="lnk" data-act="amode" data-v="login">Torna all'accesso</button>` : ""}</p></div>
-    <p class="tiny muted" style="margin-top:18px;text-align:center"><button type="button" class="lnk tiny" data-act="privacy">Privacy</button> · Myvikon S.r.l.</p></div>`;
+    <p class="tiny muted" style="margin-top:18px;text-align:center"><button type="button" class="lnk tiny" data-act="home">← Home</button> · <button type="button" class="lnk tiny" data-act="privacy">Privacy</button> · <button type="button" class="lnk tiny" data-act="terms">Condizioni</button></p></div>`;
 }
 
 /* ===== schermate principali ===== */
@@ -114,8 +216,8 @@ function chatsHtml() {
   const list = S.chats.slice(); const help = S.me.help_id && !S.me.is_help && !list.some(c => c.other === S.me.help_id);
   const row = (c, i) => { const sub = c.unread ? `💣 ${c.unread === 1 ? "1 messaggio da aprire" : c.unread + " messaggi da aprire"}` : c.burning ? "🔥 Sta bruciando…" : c.sent ? `✓ ${c.sent === 1 ? "1 tuo messaggio in attesa" : c.sent + " tuoi messaggi in attesa"}` : c.is_help ? "Scrivici per qualsiasi cosa" : "Nessun messaggio in sospeso";
     return `<button class="item ${c.unread ? "hot" : ""}" style="animation-delay:${Math.min(i, 8) * 40}ms" data-act="open" data-id="${c.other}">${avatar(c)}<span class="grow"><b>${esc(c.name)}</b><span class="sub">${sub}</span></span>${c.unread ? `<span class="badge">${c.unread}</span>` : ""}</button>`; };
-  if (!list.length && !help) return `<div class="empty"><div class="logo big"><i></i></div><h2>Ancora nessuna chat</h2><p style="margin-top:8px">Tocca + e scegli a chi scrivere.</p></div>`;
-  return (help ? row({ other: S.me.help_id, name: "Assistenza", is_help: true, unread: 0, burning: 0, sent: 0 }, 0) : "") + list.map(row).join("") +
+  const guida = `<button class="item" data-act="go" data-v="bot"><span class="av bot">🤖</span><span class="grow"><b>Guida Miccia</b><span class="sub">Ti spiego come funziona l'app</span></span></button>`;
+  return guida + (help ? row({ other: S.me.help_id, name: "Assistenza", is_help: true, unread: 0, burning: 0, sent: 0 }, 0) : "") + list.map(row).join("") +
     (list.length < 2 ? `<div class="empty" style="padding-top:26px"><p>Tocca + per scrivere a qualcuno.<br>Ogni messaggio esplode un minuto dopo l'apertura.</p></div>` : "");
 }
 const vChats = () => topBar("Miccia") + `<div class="scroll" id="list">${chatsHtml()}</div><button class="fab" data-act="go" data-v="people" aria-label="Nuova chat">${I.plus}</button>` + nav();
@@ -151,26 +253,39 @@ function vProfile() {
     <div class="card" style="margin-top:14px"><h2>Come funziona</h2><ol class="how small muted"><li>Il messaggio resta <b>sigillato</b> finché chi lo riceve non lo apre.</li><li>Dall'apertura ha <b>60 secondi</b>, poi esplode e viene cancellato per sempre dai nostri server.</li><li>Si legge solo <b>tenendo premuto</b>: appena esci dall'app lo schermo si oscura.</li><li>Finché non è stato aperto puoi <b>ritirarlo</b>.</li></ol>
       <p class="tiny muted" style="margin:0">Nessuna app web può impedire del tutto una foto fatta con un altro telefono: il nome di chi guarda compare in filigrana proprio per scoraggiarla.</p></div>
     ${me.is_admin ? `<div class="card" style="margin-top:14px"><h2>Sicurezza</h2>${S.hasMfa ? `<p style="margin-top:8px" class="okc">✓ Google Authenticator attivo</p>` : `<p class="muted small" style="margin-top:8px">Proteggi l'area Tecnico con il codice di Google Authenticator.</p><div id="mfabox"><button class="btn" data-act="mfastart">Attiva Google Authenticator</button></div>`}</div>` : ""}
-    <div class="card" style="margin-top:14px"><div class="row"><button class="btn grow" data-act="privacy">Privacy</button><button class="btn grow" data-act="logout">Esci</button></div>
+    <div class="card" style="margin-top:14px"><div class="row"><button class="btn grow" data-act="go" data-v="bot">Guida</button><button class="btn grow" data-act="logout">Esci</button></div>
+      <p class="small" style="text-align:center;margin:12px 0 0"><button class="lnk small" data-act="privacy">Privacy</button> · <button class="lnk small" data-act="cookie">Cookie</button> · <button class="lnk small" data-act="terms">Condizioni</button></p>
       ${me.is_admin ? "" : `<button class="btn btn-bad btn-block btn-sm" style="margin-top:12px" data-act="delme">Elimina il mio account</button>`}</div></div>` + nav();
 }
 function adminHtml() {
   const a = S.admin; if (!a) return `<div class="empty"><span class="spin"></span></div>`;
   const s = a.stats, q = S.aq.toLowerCase(), us = a.users.filter(u => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
-  return `<div class="stats">${[["iscritti", "Iscritti"], ["online", "In linea"], ["nuovi_7g", "Nuovi in 7 giorni"], ["in_attesa", "Messaggi sigillati"], ["in_fiamme", "In fiamme"], ["bloccati", "Sospesi"]].map(([k, l], i) => `<div style="animation-delay:${i * 50}ms"><b class="gt">${s[k]}</b><span>${l}</span></div>`).join("")}</div>
-    <p class="tiny muted">I messaggi non sono leggibili nemmeno da qui: vedi solo quanti ce ne sono.</p>
-    ${us.map(u => `<div class="urow ${u.blocked ? "blk" : ""}"><div class="row">${avatar(u, "sm")}<div class="grow"><b>${esc(u.name)}</b>${u.staff ? `<span class="tag">staff</span>` : ""}${u.blocked ? `<span class="tag r">sospeso</span>` : ""}${u.confirmed === false ? `<span class="tag r">email non confermata</span>` : ""}
+  const money = [s.incasso_eur ? fmtPrice(s.incasso_eur, "eur") : "", s.incasso_usd ? fmtPrice(s.incasso_usd, "usd") : ""].filter(Boolean).join(" + ") || "0 €";
+  const pay = u => u.staff ? "" : u.paid_at ? `<span class="tag g">pagato ${fmtPrice(u.paid_amount || 0, u.paid_currency)}</span>` : u.free ? `<span class="tag">gratuito</span>` : `<span class="tag r">non ha pagato</span>`;
+  return `<div class="stats">${[["iscritti", "Iscritti"], ["online", "In linea"], ["nuovi_7g", "Nuovi in 7 giorni"], ["paganti", "Hanno pagato"], ["gratuiti", "Gratuiti"], ["da_pagare", "Devono pagare"], ["in_attesa", "Messaggi sigillati"], ["in_fiamme", "In fiamme"], ["bloccati", "Sospesi"]].map(([k, l], i) => `<div style="animation-delay:${i * 50}ms"><b class="gt">${s[k]}</b><span>${l}</span></div>`).join("")}</div>
+    <p class="tiny muted">Incassato: <b>${money}</b>. I messaggi non sono leggibili nemmeno da qui: vedi solo quanti ce ne sono.</p>
+    <details class="faq" ${a.config.pay_link ? "" : "open"}><summary>Pagamenti ${a.config.pay_link ? "· attivi" : "· da collegare"}</summary><div style="padding:0 16px 16px">
+      <label class="f"><span>Link di pagamento Stripe (Payment Link)</span><input class="in" id="apl" value="${esc(a.config.pay_link)}" placeholder="https://buy.stripe.com/…" autocomplete="off" spellcheck="false"></label>
+      <button class="btn btn-pri btn-sm" data-act="acfg">Salva il link</button>
+      <p class="tiny muted" style="margin:10px 0 0">Il link deve portare dopo il pagamento a <b style="-webkit-user-select:text;user-select:text">https://www.micioshop.com/?pagato={CHECKOUT_SESSION_ID}</b>. Chi si iscrive entra solo quando Stripe conferma il pagamento.</p></div></details>
+    <details class="faq"><summary>Nuovo account gratuito</summary><div style="padding:0 16px 16px">
+      <label class="f"><span>Nome</span><input class="in" id="an" maxlength="40" autocomplete="off"></label><label class="f"><span>Email</span><input class="in" id="ae" type="email" autocomplete="off" autocapitalize="off"></label>
+      <label class="f"><span>Password provvisoria (facoltativa)</span><input class="in" id="ap" autocomplete="off" placeholder="Vuota = gli arriva la mail per sceglierla"></label>
+      <button class="btn btn-pri btn-sm" data-act="anew">Crea account gratuito</button></div></details>
+    ${us.map(u => `<div class="urow ${u.blocked ? "blk" : ""}"><div class="row">${avatar(u, "sm")}<div class="grow"><b>${esc(u.name)}</b>${u.staff ? `<span class="tag">staff</span>` : ""}${pay(u)}${u.blocked ? `<span class="tag r">sospeso</span>` : ""}${u.confirmed === false ? `<span class="tag r">email non confermata</span>` : ""}
         <div class="small muted" style="word-break:break-all;-webkit-user-select:text;user-select:text">${esc(u.email)}</div><div class="tiny muted">Iscritto il ${fmtD(u.created_at)} · visto ${u.online ? "adesso" : fmtD(u.last_seen)} · ${u.chats} chat · ${u.pending} in sospeso</div></div></div>
       <div class="acts">${u.id === S.me.id ? "" : `<button class="btn btn-sm" data-act="open" data-id="${u.id}">Scrivi</button>`}<button class="btn btn-sm" data-act="aren" data-id="${u.id}">Rinomina</button>
-        ${u.staff ? "" : `<button class="btn btn-sm" data-act="apass" data-id="${u.id}">Mail nuova password</button><button class="btn btn-sm" data-act="ablock" data-id="${u.id}">${u.blocked ? "Riattiva" : "Sospendi"}</button><button class="btn btn-sm btn-bad" data-act="adel" data-id="${u.id}">Elimina</button>`}</div></div>`).join("") || `<div class="empty">Nessun iscritto trovato.</div>`}`;
+        ${u.staff ? "" : `<button class="btn btn-sm" data-act="apass" data-id="${u.id}">Mail nuova password</button>${u.paid_at ? "" : `<button class="btn btn-sm" data-act="afree" data-id="${u.id}">${u.free ? "Togli gratuito" : "Rendi gratuito"}</button>`}<button class="btn btn-sm" data-act="ablock" data-id="${u.id}">${u.blocked ? "Riattiva" : "Sospendi"}</button><button class="btn btn-sm btn-bad" data-act="adel" data-id="${u.id}">Elimina</button>`}</div></div>`).join("") || `<div class="empty">Nessun iscritto trovato.</div>`}`;
 }
 const vAdmin = () => topBar("Tecnico") + `<div class="scroll"><div class="search">${I.srch}<input class="in" id="aq" placeholder="Cerca per nome o email" value="${esc(S.aq)}" autocomplete="off"></div><div id="alist">${adminHtml()}</div></div>` + nav();
 
 /* ===== disegno e aggiornamenti ===== */
 function render() {
   const app = $("#app");
-  if (!S.me || S.me.blocked || S.mfa || S.recovery) { app.innerHTML = vAuth(); return; }
-  app.innerHTML = ({ chats: vChats, people: vPeople, thread: vThread, profile: vProfile, admin: vAdmin }[S.view] || vChats)();
+  if (!S.me || S.me.blocked || S.mfa || S.recovery) { app.innerHTML = S.land && !S.me && !S.mfa && !S.recovery && !S.sent ? vLanding() : vAuth(); return; }
+  if (!S.me.access) { app.innerHTML = vPay(); return; }
+  app.innerHTML = ({ chats: vChats, people: vPeople, thread: vThread, profile: vProfile, admin: vAdmin, bot: vBot }[S.view] || vChats)();
+  if (S.view === "bot") { const m = $("#msgs"); m.scrollTop = m.scrollHeight; }
   if (S.view === "thread") { const m = $("#msgs"); m.scrollTop = m.scrollHeight; }
 }
 async function go(v, arg) {
@@ -203,7 +318,7 @@ async function loadThread(first) {
 }
 function explodeBubble(b) { const r = b.getBoundingClientRect(); b.classList.add("boom"); boom(r.left + r.width / 2, r.top + r.height / 2, false); }
 let ticking = false;
-async function tick() { if (!S.me || S.me.blocked || document.hidden || ticking) return; ticking = true; try { if (S.view === "thread") await loadThread(); else if (S.view === "chats") await loadChats(); else if (S.view === "people") await loadPeople(); } catch (e) { if (/non attivo/i.test(errMsg(e))) { await loadMe().catch(() => {}); render(); } } ticking = false; }
+async function tick() { if (!S.me || S.me.blocked || !S.me.access || document.hidden || ticking) return; ticking = true; try { if (S.view === "thread") await loadThread(); else if (S.view === "chats") await loadChats(); else if (S.view === "people") await loadPeople(); } catch (e) { if (/non attivo/i.test(errMsg(e))) { await loadMe().catch(() => {}); render(); } } ticking = false; }
 setInterval(tick, 3500);
 setInterval(() => {   // micce: conto alla rovescia di ogni messaggio aperto
   for (const b of $$(".b[data-exp]")) { const s = secsLeft(b.dataset.exp), cd = $(".cd", b), f = $(".fuse i", b); if (cd) cd.textContent = Math.max(0, Math.ceil(s)); if (f) f.style.width = Math.max(0, s / 60 * 100) + "%";
@@ -305,29 +420,52 @@ function stopRec(send) {
   const c = $("#composer"); if (c) c.innerHTML = composerHtml();
 }
 
-/* ===== privacy ===== */
-const PRIVACY = `<div class="legal"><h2>Informativa sulla privacy</h2>
-  <h3>Chi tratta i dati</h3><p>Myvikon S.r.l., P.IVA 02530810999, Via XX Settembre 3/5, 16121 Genova. Email: info@myvikon.it · PEC: myvikon@pec.it.</p>
-  <h3>Quali dati</h3><p>Email, nome scelto, password (cifrata), data di iscrizione e ultimo accesso. I messaggi e gli allegati restano sui server solo fino all'esplosione: un minuto dopo l'apertura, oppure dopo 7 giorni se nessuno li apre. Poi vengono cancellati e non sono recuperabili.</p>
-  <h3>Perché</h3><p>Per farti usare il servizio di messaggistica (esecuzione del contratto) e per la sicurezza del servizio. Nessuna pubblicità, nessuna profilazione, nessun servizio di terze parti nel browser: solo strumenti tecnici.</p>
-  <h3>Chi può vederli</h3><p>Gli altri iscritti vedono solo il tuo nome, mai la tua email. L'assistenza vede nome, email e date di accesso, non il contenuto dei messaggi. I dati sono ospitati da Supabase (database e archivio) e il sito da GitHub Pages.</p>
-  <h3>I tuoi diritti</h3><p>Puoi cambiare nome o eliminare l'account dal Profilo in qualsiasi momento: con l'account spariscono conversazioni e messaggi. Per accesso, rettifica, cancellazione o reclami scrivi a info@myvikon.it; puoi rivolgerti anche al Garante per la protezione dei dati personali.</p>
-  <h3>Regole d'uso</h3><p>Niente minacce, molestie, materiale illecito o spam. L'assistenza può sospendere o eliminare gli account che violano queste regole. Lo schermo protetto riduce il rischio di catture ma non può impedire una foto fatta con un altro dispositivo.</p>
-  <button class="btn btn-pri btn-block" style="margin-top:14px" data-act="sheetx">Ho capito</button></div>`;
+/* ===== testi legali ===== */
+const OKBTN = `<button class="btn btn-pri btn-block" style="margin-top:14px" data-act="sheetx">Ho capito</button>`;
+const PRIVACY = `<div class="legal"><h2>Informativa sulla privacy (GDPR)</h2><p class="tiny muted">Regolamento (UE) 2016/679 · aggiornata al 28 novembre 2026</p>
+  <h3>Titolare del trattamento</h3><p>Myvikon S.r.l., P.IVA 02530810999, Via XX Settembre 3/5, 16121 Genova. Email: info@myvikon.it · PEC: myvikon@pec.it.</p>
+  <h3>Quali dati trattiamo</h3><p>Email, nome scelto, password (conservata cifrata), data di iscrizione e ultimo accesso, accettazione di questa informativa. Per chi paga: data, importo, valuta e codice del pagamento (mai i dati della carta, che restano a Stripe). I messaggi e gli allegati restano sui server solo fino all'esplosione: un minuto dopo l'apertura, oppure 7 giorni se nessuno li apre. Poi sono cancellati e non recuperabili.</p>
+  <h3>Perché e su quale base</h3><p>Per fornirti il servizio di messaggistica e gestire il pagamento (esecuzione del contratto, art. 6.1.b), per la sicurezza del servizio (legittimo interesse, art. 6.1.f) e per gli obblighi fiscali legati al pagamento (obbligo di legge, art. 6.1.c). Nessuna pubblicità, nessuna profilazione, nessuna cessione a terzi.</p>
+  <h3>Chi può vederli</h3><p>Gli altri iscritti vedono solo il tuo nome, mai la tua email. L'assistenza vede nome, email, date e stato del pagamento, non il contenuto dei messaggi. Fornitori che trattano i dati per nostro conto: Supabase (database e archivio), GitHub Pages (pubblicazione del sito), Stripe Payments Europe Ltd. (pagamenti). Alcuni di questi fornitori possono trattare dati anche fuori dall'Unione Europea con le garanzie previste dal GDPR (clausole contrattuali standard).</p>
+  <h3>Per quanto tempo</h3><p>I dati dell'account finché non lo elimini; i dati del pagamento per il tempo richiesto dalla legge fiscale (10 anni); i messaggi come indicato sopra.</p>
+  <h3>I tuoi diritti</h3><p>Puoi accedere ai tuoi dati, correggerli, cancellarli, limitarne o opporti al trattamento e chiederne la portabilità. Nome e cancellazione dell'account si gestiscono dal Profilo; per il resto scrivi a info@myvikon.it. Puoi presentare reclamo al Garante per la protezione dei dati personali (www.garanteprivacy.it).</p>
+  <h3>Età</h3><p>Il servizio è riservato a chi ha compiuto 18 anni.</p>${OKBTN}</div>`;
+const COOKIE = `<div class="legal"><h2>Cookie policy</h2>
+  <h3>Cosa usa Miccia</h3><p>Miccia non usa cookie di profilazione, pubblicitari o di statistica, e non carica servizi di terze parti nel tuo browser. Per questo non compare nessun banner di consenso.</p>
+  <h3>Strumenti tecnici</h3><p>Per tenerti collegato l'app salva nel tuo dispositivo (memoria locale del browser) il codice della sessione di accesso. È uno strumento tecnico indispensabile, esente da consenso; sparisce quando esci dall'account o cancelli i dati del sito. Per aprirsi più in fretta l'app conserva anche una copia delle proprie pagine, mai dei messaggi.</p>
+  <h3>Pagamento</h3><p>Quando paghi vieni portato sulla pagina di Stripe (stripe.com), che usa i propri cookie tecnici e antifrode secondo la sua informativa.</p>
+  <h3>Come cancellarli</h3><p>Dalle impostazioni del browser puoi cancellare i dati del sito in qualsiasi momento: dovrai solo accedere di nuovo.</p>${OKBTN}</div>`;
+const TERMS = `<div class="legal"><h2>Condizioni d'uso e di vendita</h2>
+  <h3>Chi vende</h3><p>Myvikon S.r.l., P.IVA 02530810999, Via XX Settembre 3/5, 16121 Genova · info@myvikon.it · PEC myvikon@pec.it.</p>
+  <h3>Il servizio</h3><p>Miccia è un servizio digitale di messaggistica in cui ogni messaggio viene cancellato un minuto dopo l'apertura. È riservato ai maggiorenni.</p>
+  <h3>Prezzo e pagamento</h3><p>L'accesso costa 12 € (IVA inclusa) oppure 15 $, da pagare una sola volta con carta tramite Stripe. Non ci sono abbonamenti né rinnovi. L'accesso si attiva subito dopo il pagamento e resta valido finché il servizio è attivo e l'account non viene eliminato.</p>
+  <h3>Recesso</h3><p>Trattandosi di un servizio digitale attivato subito su tua richiesta espressa, con l'attivazione perdi il diritto di recesso previsto per gli acquisti a distanza (art. 59 del Codice del consumo). Se il pagamento è andato a buon fine ma l'accesso non si attiva, scrivi all'assistenza: lo attiviamo o ti rimborsiamo.</p>
+  <h3>Regole d'uso</h3><p>Niente minacce, molestie, materiale illecito, spam o usi contrari alla legge. L'assistenza può sospendere o eliminare gli account che violano queste regole, senza rimborso.</p>
+  <h3>Limiti del servizio</h3><p>Lo schermo protetto riduce il rischio che un messaggio venga catturato, ma nessuna app web può impedire una foto fatta con un altro dispositivo: non garantiamo che un contenuto non possa essere copiato da chi lo riceve. I file scaricati dal destinatario restano sul suo dispositivo. Il servizio è fornito senza garanzia di disponibilità continua.</p>
+  <h3>Legge e foro</h3><p>Si applica la legge italiana. Per i consumatori è competente il giudice del luogo di residenza; puoi usare anche la piattaforma europea di risoluzione online delle controversie.</p>${OKBTN}</div>`;
 
 /* ===== azioni ===== */
 const authBusy = (el, on) => { el.disabled = on; };
 const ACT = {
-  amode: el => { S.auth = el.dataset.v; S.sent = ""; render(); },
-  privacy: () => sheet(PRIVACY), sheetx: () => closeSheet(),
+  amode: el => { S.auth = el.dataset.v; S.sent = ""; S.land = false; render(); scrollTo(0, 0); },
+  privacy: () => sheet(PRIVACY), cookie: () => sheet(COOKIE), terms: () => sheet(TERMS), sheetx: () => closeSheet(),
+  home: () => { S.land = true; S.sent = ""; render(); },
+  pay: () => { if (!$("#payok").checked) return toast("Spunta la casella per chiedere l'attivazione immediata", 1); if (!S.me.pay_link) return toast("I pagamenti non sono ancora attivi: riprova più tardi", 1);
+    location.href = S.me.pay_link + (S.me.pay_link.includes("?") ? "&" : "?") + "client_reference_id=" + S.me.id + "&locale=it"; },
+  paid: () => checkPaid(),
+  botq: el => botAsk(FAQ[+el.dataset.i][0]), botsend: () => { const t = $("#btx"); botAsk(t.value); t.value = ""; },
+  anew: async () => { const n = $("#an").value.trim(), e = $("#ae").value.trim().toLowerCase(), p = $("#ap").value; if (n.length < 2) return toast("Scrivi il nome", 1); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return toast("Email non valida", 1);
+    const r = await api("crea_utente", { name: n, email: e, password: p }); toast(p ? "Account gratuito creato: comunicagli la password" : r.mail ? "Account creato: gli è arrivata la mail per scegliere la password" : "Account creato, ma la mail non è partita: usa «Mail nuova password»"); await loadAdmin(); },
+  acfg: async () => { await rpc("mi_admin_config", { p: { pay_link: $("#apl").value.trim() } }); toast("Link di pagamento salvato"); await loadAdmin(); },
+  afree: async el => { const u = S.admin.users.find(x => x.id === el.dataset.id); await rpc("mi_admin_save", { p_id: u.id, p: { free: !u.free } }); toast(u.free ? "Accesso gratuito tolto" : "Accesso gratuito attivato"); await loadAdmin(); },
   login: async el => { const u = $("#se").value.trim(), p = $("#sp").value; if (!u || !p) return toast("Scrivi email e password", 1); authBusy(el, true);
     const { error } = await sb.auth.signInWithPassword({ email: u.includes("@") ? u.toLowerCase() : `${u.toLowerCase()}@${STAFF_DOMAIN}`, password: p }); if (error) { authBusy(el, false); return fail(error); }
-    try { await loadMe(); } catch (e) { authBusy(el, false); return fail(e); } S.view = "chats"; render(); if (S.me && !S.me.blocked) loadChats().catch(() => {}); },
+    try { await loadMe(); } catch (e) { authBusy(el, false); return fail(e); } S.view = "chats"; render(); if (S.me && !S.me.blocked && S.me.access) loadChats().catch(() => {}); },
   signup: async el => { const n = $("#sn").value.trim(), e = $("#se").value.trim().toLowerCase(), p = $("#sp").value;
     if (n.length < 2) return toast("Scrivi il tuo nome", 1); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return toast("Email non valida", 1); if (p.length < 8) return toast("La password deve avere almeno 8 caratteri", 1); if (!$("#spr").checked) return toast("Per iscriverti accetta l'informativa sulla privacy", 1);
     authBusy(el, true); const { data, error } = await sb.auth.signUp({ email: e, password: p, options: { data: { name: n, privacy: true, app: "miccia" }, emailRedirectTo: location.origin + "/" } }); authBusy(el, false);
     if (error) return fail(error); if (data.user && data.user.identities && data.user.identities.length === 0) return toast("Questa email è già registrata: accedi", 1);
-    if (data.session) { await loadMe(); S.view = "chats"; render(); loadChats().catch(() => {}); toast("Benvenuto, " + n + "!"); return; }
+    if (data.session) { await loadMe(); S.view = "chats"; render(); if (S.me && S.me.access) loadChats().catch(() => {}); return; }
     S.sent = `Ti abbiamo mandato un link a <b>${esc(e)}</b>. Aprilo per attivare l'account, poi torna qui ed entra. Se non lo trovi guarda nello spam.`; render(); },
   forgot: async el => { const e = $("#se").value.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return toast("Scrivi la tua email", 1); authBusy(el, true);
     const { error } = await sb.auth.resetPasswordForEmail(e, { redirectTo: location.origin + "/" }); authBusy(el, false); if (error) return fail(error);
@@ -335,8 +473,8 @@ const ACT = {
   newpass: async el => { const p = $("#np").value; if (p.length < 8) return toast("La password deve avere almeno 8 caratteri", 1); authBusy(el, true); const { error } = await sb.auth.updateUser({ password: p }); authBusy(el, false); if (error) return fail(error);
     S.recovery = false; await loadMe(); S.view = "chats"; render(); toast("Password cambiata"); },
   mfa: async el => { const code = digits($("#lc").value); if (code.length !== 6) return toast("Il codice ha 6 cifre", 1); authBusy(el, true); const { data: f } = await sb.auth.mfa.listFactors(); const t = ((f && f.totp) || []).find(x => x.status === "verified");
-    const { error } = t ? await sb.auth.mfa.challengeAndVerify({ factorId: t.id, code }) : { error: 1 }; if (error) { authBusy(el, false); return toast("Codice non valido o scaduto: usa quello nuovo", 1); } await loadMe(); S.view = "chats"; render(); loadChats().catch(() => {}); },
-  logout: async () => { closeVault(); if (chan) { try { sb.removeChannel(chan); } catch (e) { /* già chiuso */ } chan = null; } await sb.auth.signOut(); Object.assign(S, { me: null, mfa: false, chats: [], msgs: [], unread: -1, view: "chats", auth: "login", sent: "", admin: null }); document.title = "Miccia"; render(); },
+    const { error } = t ? await sb.auth.mfa.challengeAndVerify({ factorId: t.id, code }) : { error: 1 }; if (error) { authBusy(el, false); return toast("Codice non valido o scaduto: usa quello nuovo", 1); } await loadMe(); S.view = "chats"; render(); if (S.me && S.me.access) loadChats().catch(() => {}); },
+  logout: async () => { closeVault(); if (chan) { try { sb.removeChannel(chan); } catch (e) { /* già chiuso */ } chan = null; } await sb.auth.signOut(); Object.assign(S, { me: null, mfa: false, chats: [], msgs: [], unread: -1, view: "chats", auth: "login", sent: "", admin: null, land: true, bot: [] }); document.title = "Miccia"; render(); },
   mfastart: async () => { const { data: f } = await sb.auth.mfa.listFactors(); for (const x of ((f && f.all) || []).filter(x => x.status !== "verified")) await sb.auth.mfa.unenroll({ factorId: x.id });
     const { data, error } = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "Google Authenticator " + new Date().toLocaleDateString("it-IT"), issuer: "Miccia" }); if (error) return fail(error);
     $("#mfabox").innerHTML = `<ol class="how small"><li>Apri Google Authenticator e tocca +</li><li>Inquadra il codice QR</li><li>Scrivi qui il codice di 6 cifre</li></ol><div class="qr"><img src="${data.totp.qr_code}" alt="Codice QR"></div><p class="tiny muted" style="word-break:break-all;-webkit-user-select:text;user-select:text">Chiave: ${esc(data.totp.secret)}</p><div class="row"><input class="in grow" id="mfacode" inputmode="numeric" maxlength="7" placeholder="123456"><button class="btn btn-pri" data-act="mfaok" data-f="${data.id}">Conferma</button></div>`; },
@@ -360,7 +498,8 @@ const ACT = {
 };
 document.addEventListener("click", e => { const el = e.target.closest("[data-act]"); if (!el || el.disabled) return; const f = ACT[el.dataset.act]; if (f) { e.preventDefault(); Promise.resolve().then(() => f(el, e)).catch(fail); } });
 document.addEventListener("submit", e => { e.preventDefault(); const b = $("button[data-act]", e.target); if (b && !b.disabled) b.click(); });
-document.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && e.target.id === "tx" && matchMedia("(pointer:fine)").matches) { e.preventDefault(); sendText(); } if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".b.you")) { e.preventDefault(); readMsg(e.target.dataset.id); } if (e.key === "Escape") { if (V.open) closeVault(); else if (!$("#modal").hidden) closeSheet(); } });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && e.target.id === "tx" && matchMedia("(pointer:fine)").matches) { e.preventDefault(); sendText(); }
+  if (e.key === "Enter" && !e.shiftKey && e.target.id === "btx") { e.preventDefault(); ACT.botsend(); } if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".b.you")) { e.preventDefault(); readMsg(e.target.dataset.id); } if (e.key === "Escape") { if (V.open) closeVault(); else if (!$("#modal").hidden) closeSheet(); } });
 let qT; document.addEventListener("input", e => {
   const t = e.target; if (t.id === "tx") fitTx();
   if (t.id === "pq") { S.q = t.value; clearTimeout(qT); qT = setTimeout(() => loadPeople().catch(fail), 220); }
@@ -372,7 +511,7 @@ document.addEventListener("change", e => { const t = e.target; if (t.id === "fme
 /* ===== avvio ===== */
 sb.auth.onAuthStateChange((ev) => {
   if (ev === "PASSWORD_RECOVERY") { S.recovery = true; setTimeout(render, 0); }
-  if (ev === "SIGNED_IN" && !S.me && !S.booting) setTimeout(async () => { try { await loadMe(); render(); if (S.me && !S.me.blocked && !S.recovery) loadChats().catch(() => {}); } catch (e) { /* si riprova all'accesso */ } }, 0);
+  if (ev === "SIGNED_IN" && !S.me && !S.booting) setTimeout(async () => { try { await loadMe(); render(); if (S.me && !S.me.blocked && S.me.access && !S.recovery) loadChats().catch(() => {}); } catch (e) { /* si riprova all'accesso */ } }, 0);
   if (ev === "SIGNED_OUT" && S.me) { S.me = null; setTimeout(render, 0); }
 });
 (async function start() {
@@ -381,5 +520,7 @@ sb.auth.onAuthStateChange((ev) => {
   try { await loadMe(); } catch (e) { /* senza rete si vede comunque l'accesso */ }
   S.booting = false; if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   render(); if (linkErr) toast(errMsg(linkErr.replace(/\+/g, " ")), 1);
-  if (S.me && !S.me.blocked && !S.recovery) loadChats().catch(() => {});
+  const q = new URLSearchParams(location.search), cs = q.get("pagato");
+  if (cs) { history.replaceState(null, "", location.pathname); if (S.me && !S.me.access) await checkPaid(cs); else if (!S.me) { S.land = false; render(); toast("Pagamento fatto? Accedi e tocca «Ho già pagato»"); } }
+  if (S.me && !S.me.blocked && S.me.access && !S.recovery) loadChats().catch(() => {});
 })();

@@ -10,6 +10,15 @@ App di messaggi installabile (PWA) su www.micioshop.com. Nero e arancione fosfor
 5. **Profilo**: nome, colore, uscita, eliminazione del proprio account.
 6. **Tecnico** (solo Eddy): numeri del servizio ed elenco iscritti con email; per ciascuno Scrivi, Rinomina, Mail nuova password, Sospendi/Riattiva, Elimina. I messaggi degli altri non sono leggibili nemmeno da qui.
 
+## Pagamento e account gratuiti
+- Chi si iscrive da solo, dopo l'accesso vede la schermata «Attiva Miccia»: 12 € (oppure 15 $) una volta sola, con carta su Stripe. Al ritorno dal pagamento l'app chiede al server di controllarlo su Stripe e apre l'accesso. Se il ritorno non avviene c'è il pulsante «Ho già pagato».
+- Per attivare i pagamenti servono due cose, tutte e due a cura di Eddy: il **Payment Link** di Stripe incollato in Tecnico → Pagamenti, e la chiave `STRIPE_SECRET_KEY` nei Secrets di Supabase (consigliata una chiave limitata con la sola lettura delle Checkout Sessions).
+- Il Payment Link va creato così: prodotto «Miccia · accesso per sempre» con immagine `https://www.micioshop.com/img/logo-miccia.png`, prezzo una tantum 12 € con prezzo aggiuntivo 15 $, dopo il pagamento «Non mostrare la pagina di conferma» e reindirizza a `https://www.micioshop.com/?pagato={CHECKOUT_SESSION_ID}`.
+- In Tecnico → «Nuovo account gratuito» si crea un account che entra senza pagare (con password provvisoria, oppure con la mail per sceglierla). Su ogni iscritto c'è anche «Rendi gratuito».
+
+## Home, domande frequenti e guida
+Chi non ha fatto l'accesso vede la home che presenta l'app, con le domande frequenti e i link a privacy (GDPR), cookie policy e condizioni d'uso e di vendita. Dentro l'app, in cima alle chat, c'è la «Guida Miccia»: un piccolo bot che risponde alle stesse domande.
+
 ## Protezione dalle catture: cosa fa e cosa non può fare
 Un sito web non può impedire uno screenshot né una foto fatta con un altro telefono (ci riesce solo un'app nativa Android; su iPhone nemmeno quella). Miccia rende la cattura difficile e poco utile:
 - il contenuto compare solo mentre si tiene premuto il dito;
@@ -30,4 +39,4 @@ Un sito web non può impedire uno screenshot né una foto fatta con un altro tel
 - **File**: un file scaricato dal destinatario resta sul suo dispositivo; esplode solo la copia sui server.
 
 ## Prove
-`supabase/tests/replay.sh`, poi `demo_seed.sql`, poi `miccia_test.sql`: 46 controlli sulle regole del database, senza toccare il progetto vero.
+`supabase/tests/replay.sh`, poi `demo_seed.sql`, poi `miccia_test.sql`: 60 controlli sulle regole del database, senza toccare il progetto vero.
