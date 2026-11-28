@@ -71,6 +71,8 @@ const I = {
   clip: '<svg viewBox="0 0 24 24"><path d="M20 11l-8.500 8.500a5 5 0 01-7-7L13 4a3.500 3.500 0 015 5l-8.500 8.500a2 2 0 01-3-3L14 7"/></svg>', mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>',
   send: '<svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/></svg>', x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>', srch: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg>'
 };
+I.eye = '<svg viewBox="0 0 24 24"><path d="M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const pwIn = (id, ac, extra = "") => `<div class="pw"><input class="in" id="${id}" type="password" autocomplete="${ac}" ${extra}><button type="button" class="eye" data-act="eye" aria-label="Mostra la password">${I.eye}</button></div>`;   // campo password con l'occhio per vederla
 const KIND = { text: ["✉️", "Messaggio"], photo: ["📷", "Foto"], audio: ["🎙️", "Vocale"], video: ["🎬", "Video"], file: ["📎", "File"] };
 
 /* ===== suoni ed esplosioni ===== */
@@ -270,7 +272,7 @@ async function unlock(silent) { try { await bioAsk(); S.locked = false; render()
 /* ===== accesso ===== */
 function vAuth() {
   const hero = `<div class="hero"><div class="logo big"><i></i></div><h1 class="gt">SunMex</h1><p class="muted">Messaggi che esplodono dopo un minuto.</p></div>`;
-  if (S.recovery) return `<div class="auth">${hero}<form class="box card" id="f"><h2 style="margin-bottom:14px">Nuova password</h2><label class="f"><span>Scegli una password (almeno 8 caratteri)</span><input class="in" id="np" type="password" autocomplete="new-password" minlength="8" required></label><button class="btn btn-pri btn-block" data-act="newpass">Salva ed entra</button></form></div>`;
+  if (S.recovery) return `<div class="auth">${hero}<form class="box card" id="f"><h2 style="margin-bottom:14px">Nuova password</h2><label class="f"><span>Scegli una password (almeno 8 caratteri)</span>${pwIn("np", "new-password", 'minlength="8" required')}</label><button class="btn btn-pri btn-block" data-act="newpass">Salva ed entra</button></form></div>`;
   if (S.mfa) return `<div class="auth">${hero}<form class="box card" id="f"><label class="f"><span>Codice di Google Authenticator</span><input class="in" id="lc" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" required></label><button class="btn btn-pri btn-block" data-act="mfa">Entra</button><p class="small" style="text-align:center;margin:12px 0 0"><button type="button" class="lnk" data-act="logout">Cambia account</button></p></form></div>`;
   if (S.me && S.me.blocked) return `<div class="auth">${hero}<div class="box card" style="text-align:center"><h2>Account sospeso</h2><p class="muted" style="margin-top:8px">Il tuo account è stato sospeso dall'assistenza.</p><button class="btn btn-block" data-act="logout">Esci</button></div></div>`;
   if (S.sent) return `<div class="auth">${hero}<div class="box card" style="text-align:center"><div style="font-size:3rem">📬</div><h2>Controlla la posta</h2><p class="muted" style="margin-top:8px">${S.sent}</p><button class="btn btn-block" data-act="amode" data-v="login">Torna all'accesso</button></div></div>`;
@@ -280,7 +282,7 @@ function vAuth() {
     <form id="f" novalidate>
       ${f === "signup" ? `<label class="f"><span>Il tuo nome (lo vedranno gli altri)</span><input class="in" id="sn" maxlength="40" autocomplete="name" required></label>` : ""}
       <label class="f"><span>Email</span><input class="in" id="se" type="${f === "login" ? "text" : "email"}" inputmode="email" autocomplete="${f === "login" ? "username" : "email"}" autocapitalize="off" spellcheck="false" required></label>
-      ${f !== "forgot" ? `<label class="f"><span>Password${f === "signup" ? " (almeno 8 caratteri)" : ""}</span><input class="in" id="sp" type="password" autocomplete="${f === "signup" ? "new-password" : "current-password"}" required></label>` : ""}
+      ${f !== "forgot" ? `<label class="f"><span>Password${f === "signup" ? " (almeno 8 caratteri)" : ""}</span>${pwIn("sp", f === "signup" ? "new-password" : "current-password", "required")}</label>` : ""}
       ${f === "signup" ? `<label class="f" style="margin-bottom:6px"><span>Dove ti trovi?</span></label><div class="seg"><button type="button" class="${S.region === "eu" ? "on" : ""}" data-act="sreg" data-v="eu">Europa · €</button><button type="button" class="${S.region === "world" ? "on" : ""}" data-act="sreg" data-v="world">Resto del mondo · $</button></div>` : ""}
       ${f === "signup" ? `<label class="chk"><input type="checkbox" id="spr"><span>Ho letto l'<button type="button" class="lnk" style="padding:0" data-act="privacy">informativa sulla privacy</button> e accetto le <button type="button" class="lnk" style="padding:0" data-act="terms">condizioni d'uso e di vendita</button>.</span></label>` : ""}
       <button class="btn btn-pri btn-block" data-act="${f}">${f === "login" ? "Entra" : f === "signup" ? "Crea il mio account" : "Mandami il link"}</button>
@@ -334,6 +336,7 @@ function vProfile() {
       <button class="btn btn-pri btn-block" data-act="psave">Salva</button><p class="tiny muted" style="margin:12px 0 0">${esc(me.email)}</p></div>
     <div class="card" style="margin-top:14px"><h2>Come funziona</h2><ol class="how small muted"><li>Il messaggio resta <b>sigillato</b> finché chi lo riceve non lo apre.</li><li>Dall'apertura ha <b>60 secondi</b>, poi esplode e viene cancellato per sempre dai nostri server.</li><li>Si legge solo <b>tenendo premuto</b>: appena esci dall'app lo schermo si oscura.</li><li>Finché non è stato aperto puoi <b>ritirarlo</b>.</li></ol>
       <p class="tiny muted" style="margin:0">Nessuna app web può impedire del tutto una foto fatta con un altro telefono: il nome di chi guarda compare in filigrana proprio per scoraggiarla.</p></div>
+    <div class="card" style="margin-top:14px"><h2>Password</h2><label class="f" style="margin-top:8px"><span>Nuova password (almeno 8 caratteri)</span>${pwIn("cp", "new-password")}</label><button class="btn" data-act="chpass">Cambia password</button></div>
     <div class="card" style="margin-top:14px"><h2>Su questo dispositivo</h2><div id="devbox" style="margin-top:6px">${devRows()}</div></div>
     ${me.is_admin ? `<div class="card" style="margin-top:14px"><h2>Sicurezza</h2>${S.hasMfa ? `<p style="margin-top:8px" class="okc">✓ Google Authenticator attivo</p>` : `<p class="muted small" style="margin-top:8px">Proteggi l'area Tecnico con il codice di Google Authenticator.</p><div id="mfabox"><button class="btn" data-act="mfastart">Attiva Google Authenticator</button></div>`}</div>` : ""}
     <div class="card" style="margin-top:14px"><div class="row"><button class="btn grow" data-act="go" data-v="bot">Guida</button><button class="btn grow" data-act="logout">Esci</button></div>
@@ -548,6 +551,8 @@ const ACT = {
   lang: () => { LS.set("mi_lang", EN ? "it" : "en"); location.reload(); }, sheetx: () => closeSheet(),
   home: () => { S.land = true; S.sent = ""; render(); },
   unlock: () => unlock(false), onb: () => onboarding(),
+  eye: el => { const i = el.previousElementSibling, show = i.type === "password"; i.type = show ? "text" : "password"; el.classList.toggle("on", show); i.focus(); },
+  chpass: async el => { const i = $("#cp"), p = i.value; if (p.length < 8) return toast("La password deve avere almeno 8 caratteri", 1); el.disabled = true; const { error } = await sb.auth.updateUser({ password: p }); el.disabled = false; if (error) return fail(error); i.value = ""; i.type = "password"; toast("Password cambiata"); },
   dinstall: async () => { if (!Dev.evt) return; Dev.evt.prompt(); await Dev.evt.userChoice.catch(() => {}); Dev.evt = null; refreshDev(); },
   dbio: async el => { if (el.dataset.v === "1") { await bioOn(); toast("Blocco attivo: servirà il tuo volto o la tua impronta"); } else { await bioAsk(); LS.set(Dev.lockKey(), null); toast("Blocco tolto"); } refreshDev(); },
   dpush: async el => { if (el.dataset.v === "1") { await pushOn(); toast("Notifiche attive"); } else { await pushOff(); toast("Notifiche spente"); } refreshDev(); },
