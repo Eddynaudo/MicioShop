@@ -42,4 +42,4 @@ Un sito web non può impedire uno screenshot né una foto fatta con un altro tel
 - **File**: un file scaricato dal destinatario resta sul suo dispositivo; esplode solo la copia sui server.
 
 ## Prove
-`supabase/tests/replay.sh`, poi `demo_seed.sql`, poi `miccia_test.sql`: 105 controlli sulle regole del database, senza toccare il progetto vero.
+`supabase/tests/replay.sh`, poi `demo_seed.sql`, poi `miccia_test.sql`: 130 controlli sulle regole del database, senza toccare il progetto vero.
