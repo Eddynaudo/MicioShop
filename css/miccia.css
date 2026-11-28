@@ -23,12 +23,12 @@ p{margin:0 0 10px}a{color:var(--o2)}button{font:inherit;color:inherit;cursor:poi
 .boot{flex:1;display:grid;place-items:center}
 /* logo: il sole. Disco con la superficie in ebollizione e due corone di fiamme che ruotano piano in senso opposto (tre immagini leggere in img/) */
 .logo{position:relative;width:44px;height:44px;flex:none;border-radius:50%;isolation:isolate;background:url(../img/sole-disco.webp) center/100% 100% no-repeat;box-shadow:0 0 16px rgba(255,150,20,.55);animation:sole 3.6s ease-in-out infinite;animation-delay:var(--lt,0s)}
-.logo::before,.logo i{content:"";position:absolute;inset:-46.200%;z-index:-1;pointer-events:none;background:url(../img/sole-fiamme-1.webp) center/100% 100% no-repeat;animation:fiamme 16s linear infinite;animation-delay:var(--lt,0s);will-change:transform}
-.logo i{background-image:url(../img/sole-fiamme-2.webp);animation:fiamme2 11s linear infinite;animation-delay:var(--lt,0s)}
+.logo::before,.logo i{content:"";position:absolute;inset:-46.200%;z-index:-1;pointer-events:none;background:url(../img/sole-fiamme-1.webp) center/100% 100% no-repeat;animation:fiamme 9s linear infinite;animation-delay:var(--lt,0s);will-change:transform}
+.logo i{background-image:url(../img/sole-fiamme-2.webp);animation:fiamme2 6s linear infinite;animation-delay:var(--lt,0s)}
 .logo::after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 34% 30%,rgba(255,255,220,.28),transparent 46%);mix-blend-mode:screen}
 .logo.big{width:96px;height:96px}.logo.huge{width:min(44vw,180px);height:min(44vw,180px);margin-top:44px!important;margin-bottom:70px!important}.logo.sm{width:28px;height:28px}
-@keyframes fiamme{0%{transform:rotate(0) scale(1)}25%{transform:rotate(.25turn) scale(1.08)}50%{transform:rotate(.5turn) scale(.98)}75%{transform:rotate(.75turn) scale(1.09)}100%{transform:rotate(1turn) scale(1)}}
-@keyframes fiamme2{0%{transform:rotate(1turn) scale(1.04)}25%{transform:rotate(.75turn) scale(.97)}50%{transform:rotate(.5turn) scale(1.1)}75%{transform:rotate(.25turn) scale(.99)}100%{transform:rotate(0) scale(1.04)}}
+@keyframes fiamme{0%{transform:rotate(0) scale(1)}20%{transform:rotate(.2turn) scale(1.13,1.04)}40%{transform:rotate(.4turn) scale(.97,1.11)}60%{transform:rotate(.6turn) scale(1.11,.98)}80%{transform:rotate(.8turn) scale(1.02,1.14)}100%{transform:rotate(1turn) scale(1)}}
+@keyframes fiamme2{0%{transform:rotate(1turn) scale(1.05);opacity:1}25%{transform:rotate(.75turn) scale(.96,1.1);opacity:.72}50%{transform:rotate(.5turn) scale(1.15,1.02);opacity:1}75%{transform:rotate(.25turn) scale(.98,1.12);opacity:.78}100%{transform:rotate(0) scale(1.05);opacity:1}}
 @keyframes sole{50%{filter:brightness(1.18) saturate(1.15);box-shadow:0 0 26px rgba(255,150,20,.8)}}
 @keyframes pulse{50%{transform:scale(1.05)}}
 @keyframes spark{50%{transform:scale(1.5) rotate(40deg);opacity:.7}}
@@ -147,7 +147,7 @@ body.veil #vault .vstage::after{content:"🔒";position:absolute;inset:0;backgro
 ol.how{padding-left:20px;margin:8px 0}ol.how li{margin:5px 0}
 .legal h3{margin:16px 0 6px}.legal p{font-size:.9rem;color:#d8d2c8}
 @media (min-width:760px){#app{border-left:1px solid #161616;border-right:1px solid #161616}}
-@media (prefers-reduced-motion:reduce){.logo::before,.logo::after,.logo i,.item .badge,.b.you.sealed{animation:none}}
+@media (prefers-reduced-motion:reduce){.item .badge,.b.you.sealed{animation:none}}
 [hidden]{display:none!important}
 /* home di presentazione */
 .land{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 20px calc(40px + var(--sb))}
