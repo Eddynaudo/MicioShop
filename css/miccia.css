@@ -185,3 +185,6 @@ select.in{appearance:none;-webkit-appearance:none;background-image:linear-gradie
 
 .still .item,.still .stats div,.still .urow,.still .frow,.still.stats div{animation:none!important}
 .item.nudge{border-color:rgba(255,140,20,.45);background:rgba(255,120,0,.09)}
+
+/* le fiamme del sole escono dai bordi: la pagina scorre solo in verticale, mai di lato */
+.land,.auth,.scroll,.msgs{overflow-x:hidden;touch-action:pan-y}
