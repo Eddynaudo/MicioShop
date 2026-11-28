@@ -1,6 +1,6 @@
 // SunMex · funzione server (Supabase Edge Function "miccia")
 // Azioni: pulisci (toglie dall'archivio i file dei messaggi esplosi), elimina_me (cancella il proprio account),
-// elimina_utente (solo Tecnico: cancella un iscritto), crea_utente (solo Tecnico: account gratuito),
+// elimina_utente (solo Tecnico: cancella un iscritto), crea_utente (solo Tecnico: account gratuito), invita (solo Tecnico: mail di invito),
 // verifica (controlla su Stripe il pagamento una tantum, attiva l'accesso e manda la fattura con Fatture in Cloud),
 // fattura (solo Tecnico: rifà una fattura non riuscita), stato (solo Tecnico: controlla i collegamenti), vapid e spingi (notifiche sul telefono). Chi può fare cosa lo decide il database.
 // La chiave di Stripe (STRIPE_SECRET_KEY, meglio se limitata alla sola lettura delle Checkout Sessions) sta solo nei Secrets di Supabase.
@@ -188,23 +188,41 @@ async function spingi() {
   return n;
 }
 // ===== account gratuito creato dal Tecnico =====
+// invito: mail con il link per scegliere la password ed entrare nell'app (chi ha già attivato l'account riceve invece la mail per la nuova password)
+const SITE = Deno.env.get("APP_URL") ?? "https://www.sunmex.site/";
+async function invito(email: string, data?: unknown) {
+  const r = await fetch(`${URL_DB}/auth/v1/invite?redirect_to=${encodeURIComponent(SITE)}`, { method: "POST", headers: SRV, body: JSON.stringify({ email, ...(data ? { data } : {}) }) });
+  const j: any = await r.json().catch(() => ({}));
+  return { ok: r.ok, id: j.id ?? j.user?.id, j };
+}
+async function invita(id: string, jwt: string) {
+  if ((await rpc("mi_is_admin", {}, jwt)) !== true) throw new Fail("Permesso negato", 403);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Fail("Iscritto non valido");
+  const u = await rpc("mi_srv_user", { p_user: id });
+  if (!u?.email) throw new Fail("Iscritto non trovato", 404);
+  if ((await invito(u.email)).ok) return { ok: true, tipo: "invito" };
+  const m = await fetch(`${URL_DB}/auth/v1/recover?redirect_to=${encodeURIComponent(SITE)}`, { method: "POST", headers: { apikey: ANON || SERVICE, "Content-Type": "application/json" }, body: JSON.stringify({ email: u.email }) });
+  if (!m.ok) throw new Fail("Non riesco a mandare la mail adesso: riprova tra qualche minuto", 502);
+  return { ok: true, tipo: "password" };
+}
 async function creaUtente(body: any, uid: string, jwt: string) {
   if ((await rpc("mi_is_admin", {}, jwt)) !== true) throw new Fail("Permesso negato", 403);
   const name = String(body.name ?? "").trim().slice(0, 40), email = String(body.email ?? "").trim().toLowerCase(), pw = String(body.password ?? "");
   if (name.length < 2) throw new Fail("Scrivi il nome");
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Fail("Email non valida");
   if (pw && pw.length < 8) throw new Fail("La password provvisoria deve avere almeno 8 caratteri");
-  const password = pw || crypto.randomUUID() + "Aa1!";
+  if (!pw) {   // senza password provvisoria: parte l'invito per email, la password la sceglie la persona
+    const i = await invito(email, { name, app: "miccia", creato_da: "tecnico" });
+    if (!i.ok || !i.id) throw new Fail(/already|registered|exists/i.test(JSON.stringify(i.j)) ? "Questa email è già registrata" : "Non riesco a creare l'account: riprova", 400);
+    await rpc("mi_srv_free", { p_user: i.id, p_name: name, p_by: uid });
+    return { ok: true, mail: true };
+  }
+  const password = pw;
   const r = await fetch(`${URL_DB}/auth/v1/admin/users`, { method: "POST", headers: SRV, body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { name, app: "miccia", creato_da: "tecnico" } }) });
   const j: any = await r.json().catch(() => ({}));
   if (!r.ok) throw new Fail(/already|registered|exists/i.test(JSON.stringify(j)) ? "Questa email è già registrata" : "Non riesco a creare l'account: riprova", 400);
   await rpc("mi_srv_free", { p_user: j.id ?? j.user?.id, p_name: name, p_by: uid });
-  let mail = false;
-  if (!pw) {   // senza password provvisoria: parte la mail per sceglierla
-    const m = await fetch(`${URL_DB}/auth/v1/recover`, { method: "POST", headers: { apikey: ANON || SERVICE, "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
-    mail = m.ok;
-  }
-  return { ok: true, mail };
+  return { ok: true, mail: false };
 }
 
 Deno.serve(async (req) => {
@@ -230,6 +248,7 @@ Deno.serve(async (req) => {
       if ((await rpc("mi_is_admin", {}, jwt)) !== true) throw new Fail("Permesso negato", 403);
       return new Response(JSON.stringify(await stato()), { headers: h });
     }
+    if (action === "invita") return new Response(JSON.stringify(await invita(String(body.id ?? ""), jwt)), { headers: h });
     if (action === "crea_utente") return new Response(JSON.stringify(await creaUtente(body, uid, jwt)), { headers: h });
     if (action === "elimina_me") return new Response(JSON.stringify(await elimina(uid, jwt)), { headers: h });
     if (action === "elimina_utente") return new Response(JSON.stringify(await elimina(String(body.id ?? ""), jwt)), { headers: h });
