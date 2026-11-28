@@ -2,7 +2,7 @@
 // Azioni: pulisci (toglie dall'archivio i file dei messaggi esplosi), elimina_me (cancella il proprio account),
 // elimina_utente (solo Tecnico: cancella un iscritto), crea_utente (solo Tecnico: account gratuito), invita (solo Tecnico: mail di invito),
 // verifica (controlla su Stripe il pagamento una tantum, attiva l'accesso e manda la fattura con Fatture in Cloud),
-// fattura (solo Tecnico: rifà una fattura non riuscita), stato (solo Tecnico: controlla i collegamenti), vapid, spingi e prova (notifiche sul telefono). Chi può fare cosa lo decide il database.
+// fattura (solo Tecnico: rifà una fattura non riuscita), pec_codice (manda alla PEC dell'attività il codice per confermarla), stato (solo Tecnico: controlla i collegamenti), vapid, spingi e prova (notifiche sul telefono). Chi può fare cosa lo decide il database.
 // La chiave di Stripe (STRIPE_SECRET_KEY, meglio se limitata alla sola lettura delle Checkout Sessions) sta solo nei Secrets di Supabase.
 const URL_DB = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -121,7 +121,7 @@ async function fattura(uid: string) {
     const mk = (einv: boolean) => ({ data: {
       type: "invoice",
       entity: { name: b.name ?? u.name, address_street: b.street ?? "", address_postal_code: b.postal_code ?? "", address_city: b.city ?? "", address_province: b.province ?? "", country: b.country ?? (italy ? "Italia" : ""),
-        ...(b.country_iso ? { country_iso: b.country_iso } : {}), email: u.email, tax_code: b.tax_code ?? "", vat_number: b.vat_number ?? "", e_invoice: einv, ...(einv ? { ei_code: italy ? "0000000" : "XXXXXXX" } : {}) },
+        ...(b.country_iso ? { country_iso: b.country_iso } : {}), email: u.email, tax_code: b.tax_code ?? "", vat_number: b.vat_number ?? "", e_invoice: einv, ...(einv ? { ei_code: italy ? (/^[A-Z0-9]{7}$/.test(u.biz?.sdi ?? "") ? u.biz.sdi : "0000000") : "XXXXXXX" } : {}), ...(einv && italy && u.biz?.pec ? { certified_email: u.biz.pec } : {}) },
       date: today, currency: { id: usd ? "USD" : "EUR" }, language: italy ? { code: "it", name: "Italiano" } : { code: "en", name: "English" },
       subject: `SunMex ${u.paid_ref ?? ""}`.trim(), visible_subject: "SunMex", e_invoice: einv, ...(einv ? { ei_data: { payment_method: "MP08" } } : {}),
       use_gross_prices: true,   // il prezzo è IVA inclusa: l'imponibile lo calcola Fatture in Cloud, così il totale torna sempre con quanto pagato
@@ -203,6 +203,27 @@ async function prova(jwt: string, secs: number) {
   await new Promise((r) => setTimeout(r, Math.min(15, Math.max(0, secs)) * 1000));
   return { ok: true, invii: await manda(eps) };
 }
+// ===== PEC dell'attività confermata con un codice =====
+// la mail parte dalla casella indicata nei Secrets (SMTP_HOST, SMTP_PORT=465, SMTP_USER, SMTP_PASS, SMTP_FROM facoltativo): meglio una PEC, così arriva anche alle PEC che accettano solo PEC
+async function mandaMail(to: string, subject: string, text: string) {
+  const test = Deno.env.get("MAIL_TEST_URL");   // solo nei test locali
+  if (test) { const r = await fetch(test, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to, subject, text }) }); if (!r.ok) throw new Error("mail di prova"); return; }
+  const host = Deno.env.get("SMTP_HOST"), user = Deno.env.get("SMTP_USER"), pass = Deno.env.get("SMTP_PASS");
+  if (!host || !user || !pass) throw new Fail("L'invio dei codici PEC non è ancora attivo: scrivi all'Assistenza, conferma la PEC a mano", 503);
+  const port = Number(Deno.env.get("SMTP_PORT") ?? 465);
+  const nodemailer: any = (await import("npm:nodemailer@6.9.16")).default;
+  const t = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
+  await t.sendMail({ from: `SunMex <${Deno.env.get("SMTP_FROM") ?? user}>`, to, subject, text });
+}
+async function pecCodice(jwt: string) {
+  const me = await rpc("mi_me", {}, jwt);   // chi chiede lo dice il database, non il browser
+  if (!me?.id) throw new Fail("Accedi per continuare", 403);
+  const c = await rpc("mi_srv_pec_code", { p_user: me.id });
+  const text = `Gentile ${c.titolare ?? ""},\n\nper confermare la PEC dell'attività «${c.name}» su SunMex scrivi questo codice nell'app:\n\n    ${c.code}\n\nIl codice vale 30 minuti. Se non hai chiesto tu l'iscrizione a SunMex ignora questo messaggio: senza il codice la PEC non viene collegata.\n\nSunMex · Myvikon S.r.l. · info@sunmex.site\n\n---\nTo confirm this certified email (PEC) on SunMex, enter the code above in the app. It is valid for 30 minutes.`;
+  try { await mandaMail(c.pec, `SunMex · codice di conferma PEC ${c.code}`, text); }
+  catch (e) { if (e instanceof Fail) throw e; throw new Fail("Non riesco a mandare il codice alla PEC adesso: riprova tra qualche minuto", 502); }
+  return { ok: true, pec: c.pec };
+}
 // ===== account gratuito creato dal Tecnico =====
 // invito: mail con il link per scegliere la password ed entrare nell'app (chi ha già attivato l'account riceve invece la mail per la nuova password)
 const SITE = Deno.env.get("APP_URL") ?? "https://www.sunmex.site/";
@@ -265,6 +286,7 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify(await stato()), { headers: h });
     }
     if (action === "prova") return new Response(JSON.stringify(await prova(jwt, Number(body.secs ?? 8))), { headers: h });
+    if (action === "pec_codice") return new Response(JSON.stringify(await pecCodice(jwt)), { headers: h });
     if (action === "invita") return new Response(JSON.stringify(await invita(String(body.id ?? ""), jwt)), { headers: h });
     if (action === "crea_utente") return new Response(JSON.stringify(await creaUtente(body, uid, jwt)), { headers: h });
     if (action === "elimina_me") return new Response(JSON.stringify(await elimina(uid, jwt)), { headers: h });
