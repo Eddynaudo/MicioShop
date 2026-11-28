@@ -2,7 +2,7 @@
 // Azioni: pulisci (toglie dall'archivio i file dei messaggi esplosi), elimina_me (cancella il proprio account),
 // elimina_utente (solo Tecnico: cancella un iscritto), crea_utente (solo Tecnico: account gratuito),
 // verifica (controlla su Stripe il pagamento una tantum, attiva l'accesso e manda la fattura con Fatture in Cloud),
-// fattura (solo Tecnico: rifà una fattura non riuscita), vapid e spingi (notifiche sul telefono). Chi può fare cosa lo decide il database.
+// fattura (solo Tecnico: rifà una fattura non riuscita), stato (solo Tecnico: controlla i collegamenti), vapid e spingi (notifiche sul telefono). Chi può fare cosa lo decide il database.
 // La chiave di Stripe (STRIPE_SECRET_KEY, meglio se limitata alla sola lettura delle Checkout Sessions) sta solo nei Secrets di Supabase.
 const URL_DB = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -145,6 +145,19 @@ async function fattura(uid: string) {
     return { ok: false, error: (e as Error).message };
   }
 }
+// ===== controllo dei collegamenti (solo Tecnico): dice se le chiavi nei Secrets funzionano, senza mai mostrarle =====
+async function stato() {
+  const out: any = { stripe: false, fic: false };
+  if (!STRIPE) out.stripe_err = "Manca STRIPE_SECRET_KEY nei Secrets";
+  else try { await stripe("/v1/checkout/sessions?limit=1"); out.stripe = true; } catch { out.stripe_err = "La chiave Stripe non è valida o non può leggere le Checkout Sessions"; }
+  if (!FIC) out.fic_err = "Manca FIC_ACCESS_TOKEN nei Secrets";
+  else try {
+    const vats: any[] = (await fic("GET", "/info/vat_types")).data ?? [], on = (v: any) => !v.is_disabled;
+    out.fic = true; out.iva22 = vats.some((v) => on(v) && Number(v.value) === 22); out.iva0 = vats.some((v) => on(v) && Number(v.value) === 0 && /^N2/.test(v.ei_type ?? ""));
+    out.conto = (((await fic("GET", "/info/payment_accounts")).data ?? []) as any[]).length > 0;
+  } catch (e) { out.fic_err = (e as Error).message; }
+  return out;
+}
 // ===== notifiche sul telefono (web push senza contenuto: solo «hai un nuovo messaggio») =====
 // Le chiavi VAPID le genera questa funzione la prima volta e restano nel database, leggibili solo dal server.
 const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -212,6 +225,10 @@ Deno.serve(async (req) => {
       if ((await rpc("mi_is_admin", {}, jwt)) !== true) throw new Fail("Permesso negato", 403);
       const f: any = await fattura(String(body.id ?? "")); if (!f.ok) throw new Fail(f.error ?? "Fattura non riuscita: controlla il collegamento con Fatture in Cloud", 502);
       return new Response(JSON.stringify(f), { headers: h });
+    }
+    if (action === "stato") {
+      if ((await rpc("mi_is_admin", {}, jwt)) !== true) throw new Fail("Permesso negato", 403);
+      return new Response(JSON.stringify(await stato()), { headers: h });
     }
     if (action === "crea_utente") return new Response(JSON.stringify(await creaUtente(body, uid, jwt)), { headers: h });
     if (action === "elimina_me") return new Response(JSON.stringify(await elimina(uid, jwt)), { headers: h });
