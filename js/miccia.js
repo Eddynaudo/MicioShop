@@ -90,6 +90,9 @@ function boom(x, y, big) {
   })(t0);
 }
 
+/* le fiamme del logo non ripartono da capo quando cambia schermata: ogni nuovo logo riprende dal punto in cui è arrivato l'orologio */
+new MutationObserver(() => { const t = (-performance.now() / 1000).toFixed(2) + "s"; for (const l of document.querySelectorAll(".logo:not([data-lt])")) { l.dataset.lt = "1"; l.style.setProperty("--lt", t); } }).observe(document.body, { childList: true, subtree: true });
+
 /* ===== stato ===== */
 const S = { me: null, mfa: false, recovery: false, land: true, bot: [], region: /^Europe\//.test(Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Rome") ? "eu" : "world", view: "chats", auth: "login", sent: "", other: null, chats: [], msgs: [], off: 0, people: [], q: "", admin: null, aq: "", unread: -1, busy: false, rec: null };
 const now = () => Date.now() + S.off;
