@@ -1,7 +1,7 @@
 {
-  "name": "SunMex · messaggi che esplodono",
+  "name": "SunMex · documenti protetti per attività e clienti",
   "short_name": "SunMex",
-  "description": "Messaggi privati che esplodono un minuto dopo l'apertura.",
+  "description": "Documenti e messaggi protetti tra attività e clienti, che si cancellano da soli.",
   "lang": "it",
   "start_url": "/?app=1",
   "scope": "/",
