@@ -3,7 +3,7 @@
 // elimina_utente (solo Tecnico: cancella un iscritto), crea_utente (solo Tecnico: account gratuito), invita (solo Tecnico: mail di invito),
 // verifica (controlla su Stripe il primo pagamento dell'abbonamento, attiva l'accesso e manda la fattura con Fatture in Cloud), rinnovi (ogni 6 ore: rinnovi pagati, accesso prolungato e fattura),
 // fattura (solo Tecnico: rifà una fattura non riuscita), pec_codice (manda alla PEC dell'attività il codice per confermarla), stato (solo Tecnico: controlla i collegamenti), vapid, spingi e prova (notifiche sul telefono). Chi può fare cosa lo decide il database.
-// La chiave di Stripe (STRIPE_SECRET_KEY, meglio se limitata alla sola lettura delle Checkout Sessions) sta solo nei Secrets di Supabase.
+// La chiave di Stripe (STRIPE_SECRET_KEY, meglio se limitata alla sola lettura di Checkout Sessions, Subscriptions e Invoices) sta solo nei Secrets di Supabase.
 const URL_DB = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
