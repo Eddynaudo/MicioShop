@@ -133,6 +133,12 @@ async function fic(method: string, path: string, body?: unknown) {
   if (!r.ok) throw new Fail(`Fatture in Cloud ${r.status}: ${String(j?.error?.message ?? j?.error?.validation_result ? JSON.stringify(j.error.validation_result ?? j.error.message) : "errore").slice(0, 220)}`, 502);
   return j;
 }
+// aliquota 0% «non soggetta» per le vendite fuori dall'Europa: natura N2.1/N2.x, o descrizione «art. 7-ter / non soggetta»
+const zero = (v: any) => Number(v.value) === 0 && !v.is_disabled;
+const testo = (v: any) => [v.description, v.notes, v.ei_description, v.name].filter(Boolean).join(" ");
+const nonRev = (v: any) => !/^N6/i.test(String(v.ei_type ?? "")) && !/invers/i.test(testo(v));   // mai l'inversione contabile
+const n2 = (v: any) => nonRev(v) && (/^N2/i.test(String(v.ei_type ?? "")) || /7.?ter|non sogg/i.test(testo(v)));
+const n21 = (v: any) => nonRev(v) && (/^N2\.1/i.test(String(v.ei_type ?? "")) || /7.?ter/i.test(testo(v)));
 // fa le fatture di tutti i pagamenti dell'iscritto che non ne hanno ancora una (il primo, i rinnovi, o la vecchia una tantum)
 async function fattura(uid: string) {
   const u = await rpc("mi_srv_user", { p_user: uid });
@@ -154,7 +160,7 @@ async function unaFattura(u: any, p: any, save: (p: any, id: string | null, num:
     const vats: any[] = (await fic("GET", "/info/vat_types?fieldset=detailed")).data ?? [], on = (v: any) => !v.is_disabled;
     const fixed = Deno.env.get(usd ? "FIC_VAT_ID_EXTRA" : "FIC_VAT_ID_EU");
     const vat = fixed ? vats.find((v) => String(v.id) === fixed) ?? { id: Number(fixed), value: usd ? 0 : 22 }
-      : usd ? vats.find((v) => on(v) && Number(v.value) === 0 && /^N2\.1/.test(v.ei_type ?? "")) ?? vats.find((v) => on(v) && Number(v.value) === 0 && /^N2/.test(v.ei_type ?? ""))
+      : usd ? vats.find((v) => zero(v) && n21(v)) ?? vats.find((v) => zero(v) && n2(v))
       : vats.find((v) => on(v) && Number(v.value) === 22);
     if (!vat) throw new Fail(usd ? "Su Fatture in Cloud manca un'aliquota 0% «non soggetta» (natura N2.1) per le vendite fuori dall'Europa" : "Su Fatture in Cloud non trovo l'aliquota 22%");
     const accs: any[] = (await fic("GET", "/info/payment_accounts")).data ?? [], accId = Deno.env.get("FIC_PAYMENT_ACCOUNT_ID");
@@ -205,7 +211,7 @@ async function stato() {
   if (!FIC) out.fic_err = "Manca FIC_ACCESS_TOKEN nei Secrets";
   else try {
     const vats: any[] = (await fic("GET", "/info/vat_types?fieldset=detailed")).data ?? [], on = (v: any) => !v.is_disabled;
-    out.fic = true; out.iva22 = vats.some((v) => on(v) && Number(v.value) === 22); out.iva0 = vats.some((v) => on(v) && Number(v.value) === 0 && /^N2/.test(v.ei_type ?? ""));
+    out.fic = true; out.iva22 = vats.some((v) => on(v) && Number(v.value) === 22); out.iva0 = vats.some((v) => zero(v) && n2(v));
     out.conto = (((await fic("GET", "/info/payment_accounts")).data ?? []) as any[]).length > 0;
   } catch (e) { out.fic_err = (e as Error).message; }
   return out;
