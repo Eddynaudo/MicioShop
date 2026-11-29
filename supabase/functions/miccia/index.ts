@@ -87,8 +87,11 @@ async function verifica(body: any, uid: string, jwt: string) {
   }
   if (!pagata(s, pr)) throw new Fail("Il pagamento non risulta completato", 402);
   if (s.mode === "subscription") {
-    const sub = await stripe(`/v1/subscriptions/${s.subscription}`), p = periodo(sub);
-    await rpc("mi_srv_sub", { p: { user: uid, ref: s.invoice ?? s.id, amount: Number(s.amount_total), currency: s.currency, plan: p.plan, sub: sub.id, customer: sub.customer, status: sub.status, from: p.from, until: p.until } });
+    // se la chiave non può leggere l'abbonamento, chi ha pagato entra lo stesso: il periodo si ricava dal link usato (mensile o annuale)
+    let sub: any = null; try { sub = await stripe(`/v1/subscriptions/${s.subscription}`); } catch { sub = null; }
+    const anno = [pr?.plink_eur_y, pr?.plink_usd_y].includes(s.payment_link), fine = new Date(); fine.setMonth(fine.getMonth() + (anno ? 12 : 1));
+    const p = sub ? periodo(sub) : { plan: anno ? "anno" : "mese", from: new Date().toISOString(), until: fine.toISOString() };
+    await rpc("mi_srv_sub", { p: { user: uid, ref: s.invoice ?? s.id, amount: Number(s.amount_total), currency: s.currency, plan: p.plan, sub: sub?.id ?? s.subscription, customer: sub?.customer ?? s.customer, status: sub?.status ?? "active", from: p.from, until: p.until } });
   } else {   // vecchia una tantum (link non più attivi): resta valida
     await rpc("mi_srv_paid", { p_user: uid, p_ref: s.id, p_amount: Number(s.amount_total), p_currency: s.currency });
   }
