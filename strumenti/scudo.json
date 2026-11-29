@@ -1,0 +1,2 @@
+{ "connect": ["https://*.supabase.co", "wss://*.supabase.co"],
+  "media": ["https://*.supabase.co"] }
