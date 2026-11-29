@@ -1,7 +1,7 @@
 // SunMex · funzione server (Supabase Edge Function "miccia")
 // Azioni: pulisci (toglie dall'archivio i file dei messaggi esplosi), elimina_me (cancella il proprio account),
 // elimina_utente (solo Tecnico: cancella un iscritto), crea_utente (solo Tecnico: account gratuito), invita (solo Tecnico: mail di invito),
-// verifica (controlla su Stripe il pagamento una tantum, attiva l'accesso e manda la fattura con Fatture in Cloud),
+// verifica (controlla su Stripe il primo pagamento dell'abbonamento, attiva l'accesso e manda la fattura con Fatture in Cloud), rinnovi (ogni 6 ore: rinnovi pagati, accesso prolungato e fattura),
 // fattura (solo Tecnico: rifà una fattura non riuscita), pec_codice (manda alla PEC dell'attività il codice per confermarla), stato (solo Tecnico: controlla i collegamenti), vapid, spingi e prova (notifiche sul telefono). Chi può fare cosa lo decide il database.
 // La chiave di Stripe (STRIPE_SECRET_KEY, meglio se limitata alla sola lettura delle Checkout Sessions) sta solo nei Secrets di Supabase.
 const URL_DB = Deno.env.get("SUPABASE_URL")!;
@@ -45,23 +45,33 @@ async function elimina(id: string, jwt: string) {
   return { ok: true };
 }
 
-// ===== pagamento una tantum =====
+// ===== abbonamento dell'attività (mensile o annuale) =====
 const STRIPE = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
 const STRIPE_URL = Deno.env.get("STRIPE_API_URL") ?? "https://api.stripe.com";
-const PRICE: Record<string, number> = { eur: 1300, usd: 1800 };   // 13 € IVA inclusa in Europa, 18 $ senza IVA fuori
+// importo minimo (IVA esclusa) di un pagamento valido: 20 € o 20 $ al mese, 200 € o 200 $ all'anno
+const MIN: Record<string, number> = { eur: 2000, usd: 2000 };
 async function stripe(path: string) {
   if (!STRIPE) throw new Fail("I pagamenti non sono ancora collegati: scrivi all'assistenza", 503);
   const r = await fetch(STRIPE_URL + path, { headers: { Authorization: `Bearer ${STRIPE}` } });
   const j: any = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Fail(r.status === 404 ? "Pagamento non trovato" : "Stripe non risponde: riprova tra poco", r.status === 404 ? 404 : 502);
+  if (!r.ok) throw new Fail(r.status === 404 ? "Pagamento non trovato" : r.status === 403 ? "La chiave Stripe non ha il permesso per questa lettura" : "Stripe non risponde: riprova tra poco", r.status === 404 ? 404 : 502);
   return j;
 }
-// pagata = completata e, o l'importo è quello giusto in euro o dollari, o arriva da uno dei due link del negozio (Stripe può incassare nella valuta del cliente)
-const pagata = (s: any, pr: any) => s && s.mode === "payment" && s.status === "complete" && s.payment_status === "paid" &&
-  ((PRICE[s.currency] !== undefined && Number(s.amount_total) >= PRICE[s.currency]) || (!!s.payment_link && [pr?.plink_eur, pr?.plink_usd].includes(s.payment_link)));
+const iso = (t: number | null | undefined) => t ? new Date(Number(t) * 1000).toISOString() : null;
+// pagata = completata e pagata, e arriva da uno dei link di SunMex o ha almeno l'importo minimo
+const pagata = (s: any, pr: any) => s && ["payment", "subscription"].includes(s.mode) && s.status === "complete" && s.payment_status === "paid" &&
+  ((!!s.payment_link && [pr?.plink_eur, pr?.plink_eur_y, pr?.plink_usd, pr?.plink_usd_y].includes(s.payment_link)) ||
+   (MIN[s.currency] !== undefined && Number(s.amount_subtotal ?? s.amount_total) >= MIN[s.currency]));
+// legge l'abbonamento su Stripe: piano, inizio e fine del periodo pagato
+function periodo(sub: any) {
+  const it = sub?.items?.data?.[0] ?? {}, anno = it?.price?.recurring?.interval === "year";
+  const from = sub?.current_period_start ?? it?.current_period_start, until = sub?.current_period_end ?? it?.current_period_end;
+  const fallback = new Date(); fallback.setMonth(fallback.getMonth() + (anno ? 12 : 1));
+  return { plan: anno ? "anno" : "mese", from: iso(from) ?? new Date().toISOString(), until: iso(until) ?? fallback.toISOString() };
+}
 async function verifica(body: any, uid: string, jwt: string) {
   const me = await rpc("mi_me", {}, jwt);
-  if (me.access) return { ok: true, access: true };
+  if (me.access && me.subscribed) return { ok: true, access: true };
   let s: any = null;
   const pr = await rpc("mi_prices", {});
   const sid = String(body.session_id ?? "");
@@ -76,10 +86,29 @@ async function verifica(body: any, uid: string, jwt: string) {
     if (!s) throw new Fail("Non trovo ancora un pagamento a tuo nome. Se hai appena pagato aspetta un minuto e riprova.", 404);
   }
   if (!pagata(s, pr)) throw new Fail("Il pagamento non risulta completato", 402);
-  const std = PRICE[s.currency] !== undefined, usd = std ? s.currency === "usd" : s.payment_link === pr?.plink_usd;   // in un'altra valuta si registra il prezzo di listino del link usato
-  await rpc("mi_srv_paid", { p_user: uid, p_ref: s.id, p_amount: std ? Number(s.amount_total) : PRICE[usd ? "usd" : "eur"], p_currency: std ? s.currency : usd ? "usd" : "eur" });
+  if (s.mode === "subscription") {
+    const sub = await stripe(`/v1/subscriptions/${s.subscription}`), p = periodo(sub);
+    await rpc("mi_srv_sub", { p: { user: uid, ref: s.invoice ?? s.id, amount: Number(s.amount_total), currency: s.currency, plan: p.plan, sub: sub.id, customer: sub.customer, status: sub.status, from: p.from, until: p.until } });
+  } else {   // vecchia una tantum (link non più attivi): resta valida
+    await rpc("mi_srv_paid", { p_user: uid, p_ref: s.id, p_amount: Number(s.amount_total), p_currency: s.currency });
+  }
   const f = await fattura(uid).catch(() => ({ ok: false }));   // la fattura non blocca mai l'accesso: se non riesce, il Tecnico la rifà
   return { ok: true, access: true, fattura: f.ok === true };
+}
+// rinnovi: ogni 6 ore si ricontrollano su Stripe gli abbonamenti in scadenza; un rinnovo pagato prolunga l'accesso e fa la sua fattura
+async function rinnovi() {
+  const due: any[] = await rpc("mi_srv_due", {});
+  let n = 0;
+  for (const d of due) {
+    try {
+      const sub = await stripe(`/v1/subscriptions/${d.sub}?expand[]=latest_invoice`), p = periodo(sub), inv = sub.latest_invoice;
+      if (inv && typeof inv === "object" && inv.status === "paid" && Number(inv.amount_paid) > 0) {
+        const r = await rpc("mi_srv_sub", { p: { user: d.id, ref: inv.id, amount: Number(inv.amount_paid), currency: inv.currency, plan: p.plan, sub: sub.id, customer: sub.customer, status: sub.status, from: p.from, until: p.until } });
+        if (r?.nuovo) { n++; await fattura(d.id).catch(() => ({ ok: false })); }
+      } else await rpc("mi_srv_sub_status", { p_user: d.id, p_status: sub.status, p_until: null });   // non pagato: niente proroga
+    } catch { /* si riprova al giro dopo */ }
+  }
+  return n;
 }
 // ===== fattura automatica con Fatture in Cloud =====
 // FIC_ACCESS_TOKEN sta solo nei Secrets di Supabase (FIC_COMPANY_ID è facoltativo). Aliquote e conto si trovano da soli; si possono fissare con
@@ -101,13 +130,24 @@ async function fic(method: string, path: string, body?: unknown) {
   if (!r.ok) throw new Fail(`Fatture in Cloud ${r.status}: ${String(j?.error?.message ?? j?.error?.validation_result ? JSON.stringify(j.error.validation_result ?? j.error.message) : "errore").slice(0, 220)}`, 502);
   return j;
 }
+// fa le fatture di tutti i pagamenti dell'iscritto che non ne hanno ancora una (il primo, i rinnovi, o la vecchia una tantum)
 async function fattura(uid: string) {
   const u = await rpc("mi_srv_user", { p_user: uid });
   if (!u || !u.paid_at) throw new Fail("Pagamento non ancora registrato");
-  if (u.invoice_id) return { ok: true, gia: true };
-  if (!FIC) { await rpc("mi_srv_invoice", { p_user: uid, p_id: null, p_number: null, p_err: "Fatture in Cloud non è ancora collegato" }); return { ok: false }; }
+  const pend: any[] = [...(u.pending ?? [])];
+  if (!u.payments && !u.invoice_id) pend.push({ id: null, ref: u.paid_ref, amount: u.paid_amount, currency: u.paid_currency, plan: null });
+  if (!pend.length) return { ok: true, gia: true };
+  const save = (p: any, id: string | null, num: string | null, err: string | null) => p.id
+    ? rpc("mi_srv_pay_invoice", { p_id: p.id, p_inv: id, p_number: num, p_err: err }) : rpc("mi_srv_invoice", { p_user: uid, p_id: id, p_number: num, p_err: err });
+  if (!FIC) { for (const p of pend) await save(p, null, null, "Fatture in Cloud non è ancora collegato"); return { ok: false }; }
+  let last: any = { ok: true };
+  for (const p of pend) { last = await unaFattura(u, p, save); if (!last.ok) break; }
+  return last;
+}
+const giorno = (t: string | null) => t ? new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(t)) : "";
+async function unaFattura(u: any, p: any, save: (p: any, id: string | null, num: string | null, err: string | null) => Promise<unknown>) {
   try {
-    const b = u.billing ?? {}, usd = u.paid_currency === "usd", gross = Number(u.paid_amount) / 100;
+    const b = u.billing ?? {}, usd = p.currency === "usd", gross = Number(p.amount) / 100;
     const vats: any[] = (await fic("GET", "/info/vat_types?fieldset=detailed")).data ?? [], on = (v: any) => !v.is_disabled;
     const fixed = Deno.env.get(usd ? "FIC_VAT_ID_EXTRA" : "FIC_VAT_ID_EU");
     const vat = fixed ? vats.find((v) => String(v.id) === fixed) ?? { id: Number(fixed), value: usd ? 0 : 22 }
@@ -118,14 +158,18 @@ async function fattura(uid: string) {
     const acc = accId ? { id: Number(accId) } : accs.find((a) => /stripe/i.test(a.name ?? "")) ?? accs[0];
     const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" }).format(new Date());
     const italy = String(b.country_iso ?? "").toUpperCase() === "IT" || /^ital/i.test(b.country ?? "");
+    const dal = p.from && p.until ? (italy ? ` dal ${giorno(p.from)} al ${giorno(p.until)}` : ` from ${giorno(p.from)} to ${giorno(p.until)}`) : "";
+    const voce = p.plan === "anno" ? (italy ? "SunMex · abbonamento annuale" : "SunMex · yearly subscription") + dal
+      : p.plan === "mese" ? (italy ? "SunMex · abbonamento mensile" : "SunMex · monthly subscription") + dal
+      : italy ? "SunMex · accesso per sempre (pagamento una tantum)" : "SunMex · lifetime access (one-time payment)";
     const mk = (einv: boolean) => ({ data: {
       type: "invoice",
       entity: { name: b.name ?? u.name, address_street: b.street ?? "", address_postal_code: b.postal_code ?? "", address_city: b.city ?? "", address_province: b.province ?? "", country: b.country ?? (italy ? "Italia" : ""),
         ...(b.country_iso ? { country_iso: b.country_iso } : {}), email: u.email, tax_code: b.tax_code ?? "", vat_number: b.vat_number ?? "", e_invoice: einv, ...(einv ? { ei_code: italy ? (/^[A-Z0-9]{7}$/.test(u.biz?.sdi ?? "") ? u.biz.sdi : "0000000") : "XXXXXXX" } : {}), ...(einv && italy && u.biz?.pec ? { certified_email: u.biz.pec } : {}) },
       date: today, currency: { id: usd ? "USD" : "EUR" }, language: italy ? { code: "it", name: "Italiano" } : { code: "en", name: "English" },
-      subject: `SunMex ${u.paid_ref ?? ""}`.trim(), visible_subject: "SunMex", e_invoice: einv, ...(einv ? { ei_data: { payment_method: "MP08" } } : {}),
-      use_gross_prices: true,   // il prezzo è IVA inclusa: l'imponibile lo calcola Fatture in Cloud, così il totale torna sempre con quanto pagato
-      items_list: [{ name: italy ? "SunMex · accesso per sempre (pagamento una tantum)" : "SunMex · lifetime access (one-time payment)", qty: 1, gross_price: gross, vat: { id: vat.id } }],
+      subject: `SunMex ${p.ref ?? ""}`.trim(), visible_subject: "SunMex", e_invoice: einv, ...(einv ? { ei_data: { payment_method: "MP08" } } : {}),
+      use_gross_prices: true,   // l'importo pagato è IVA compresa: l'imponibile lo calcola Fatture in Cloud, così il totale torna sempre con quanto pagato
+      items_list: [{ name: voce, qty: 1, gross_price: gross, vat: { id: vat.id } }],
       payments_list: [acc ? { amount: gross, due_date: today, paid_date: today, status: "paid", payment_account: { id: acc.id } } : { amount: gross, due_date: today, status: "not_paid" }],
     } });
     const einv = italy ? !!(b.tax_code || b.vat_number) : true;   // fattura elettronica solo se ci sono i dati per farla
@@ -137,20 +181,24 @@ async function fattura(uid: string) {
     try {   // invio per email all'iscritto, con il PDF allegato
       const ed: any = (await fic("GET", `/issued_documents/${doc.id}/email`)).data ?? {};
       await fic("POST", `/issued_documents/${doc.id}/email`, { data: { ...(ed.default_sender_email?.id ? { sender_id: ed.default_sender_email.id } : { sender_email: ed.default_sender_email?.email }), recipient_email: u.email,
-        subject: ed.subject || "La tua fattura SunMex", body: ed.body || "In allegato la fattura del tuo acquisto. Grazie!", include: { document: true, delivery_note: false, attachment: false, accompanying_invoice: false }, attach_pdf: true, send_copy: false } });
+        subject: ed.subject || "La tua fattura SunMex", body: ed.body || "In allegato la fattura del tuo abbonamento SunMex. Grazie!", include: { document: true, delivery_note: false, attachment: false, accompanying_invoice: false }, attach_pdf: true, send_copy: false } });
     } catch (e) { err = "Fattura creata ma email non inviata: " + (e as Error).message; }
-    await rpc("mi_srv_invoice", { p_user: uid, p_id: String(doc.id), p_number: num, p_err: err });
+    await save(p, String(doc.id), num, err);
     return { ok: true, numero: num, email: !err };
   } catch (e) {
-    await rpc("mi_srv_invoice", { p_user: uid, p_id: null, p_number: null, p_err: (e as Error).message }).catch(() => {});
+    await save(p, null, null, (e as Error).message).catch(() => {});
     return { ok: false, error: (e as Error).message };
   }
 }
 // ===== controllo dei collegamenti (solo Tecnico): dice se le chiavi nei Secrets funzionano, senza mai mostrarle =====
 async function stato() {
-  const out: any = { stripe: false, fic: false };
+  const out: any = { stripe: false, abbonamenti: false, fic: false };
   if (!STRIPE) out.stripe_err = "Manca STRIPE_SECRET_KEY nei Secrets";
-  else try { await stripe("/v1/checkout/sessions?limit=1"); out.stripe = true; } catch { out.stripe_err = "La chiave Stripe non è valida o non può leggere le Checkout Sessions"; }
+  else {
+    try { await stripe("/v1/checkout/sessions?limit=1"); out.stripe = true; } catch { out.stripe_err = "La chiave Stripe non è valida o non può leggere le Checkout Sessions"; }
+    try { await stripe("/v1/subscriptions?limit=1"); await stripe("/v1/invoices?limit=1"); out.abbonamenti = true; }
+    catch { out.abbonamenti_err = "La chiave Stripe non può leggere abbonamenti e fatture: su Stripe, nella chiave limitata, metti «Lettura» su Subscriptions e Invoices"; }
+  }
   if (!FIC) out.fic_err = "Manca FIC_ACCESS_TOKEN nei Secrets";
   else try {
     const vats: any[] = (await fic("GET", "/info/vat_types?fieldset=detailed")).data ?? [], on = (v: any) => !v.is_disabled;
@@ -272,6 +320,7 @@ Deno.serve(async (req) => {
     const action = String(body.action ?? "pulisci");
     if (action === "pulisci") return new Response(JSON.stringify({ ok: true, tolti: await pulisci() }), { headers: h });
     if (action === "spingi") return new Response(JSON.stringify({ ok: true, avvisi: await spingi() }), { headers: h });
+    if (action === "rinnovi") return new Response(JSON.stringify({ ok: true, rinnovati: await rinnovi() }), { headers: h });
     let uid = ""; try { uid = JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sub ?? ""; } catch { uid = ""; }
     if (!uid) throw new Fail("Accedi per continuare", 403);
     if (action === "vapid") return new Response(JSON.stringify({ key: (await vapid()).pub }), { headers: h });

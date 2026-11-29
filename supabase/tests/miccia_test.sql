@@ -21,7 +21,7 @@ begin
   perform pg_temp.come(A::text); j := public.mi_me();
   perform pg_temp.ok(j->>'name' = 'Anna Verdi' and (j->>'is_admin')::boolean is false and j->>'help_id' = T::text, 'iscrizione: nome dal modulo, non admin, Assistenza presente');
   perform pg_temp.ok((select privacy_at is not null from mi_users where id = A), 'consenso privacy registrato');
-  perform pg_temp.ok((j->>'access')::boolean is false and (j->>'net_eur')::int = 1066 and (j->>'gross_eur')::int = 1300 and (j->>'usd')::int = 1800 and j->>'region' = 'eu', 'appena iscritto (attività): accesso non attivo, 13 € IVA inclusa oppure 18 $');
+  perform pg_temp.ok((j->>'access')::boolean is false and (j->>'net_eur')::int = 2000 and (j->>'gross_eur')::int = 2440 and (j->>'gross_eur_y')::int = 24400 and (j->>'usd')::int = 2000 and (j->>'usd_y')::int = 20000 and j->>'region' = 'eu', 'appena iscritto (attività): accesso non attivo, 20 € + IVA al mese o 200 € + IVA all''anno, 20 $ o 200 $ fuori');
   perform pg_temp.errore('select public.mi_billing(''{"name":"Anna Verdi"}'')', 'dati di fatturazione incompleti rifiutati');
   perform public.mi_billing('{"name":"Anna Verdi","street":"Via Roma 1","postal_code":"16100","city":"Genova","province":"ge","country":"Italia","tax_code":"vrd nna 80a41 d969x"}');
   perform pg_temp.ok((select billing->>'province' = 'GE' and billing->>'tax_code' = 'VRDNNA80A41D969X' from mi_users where id = A), 'dati di fatturazione salvati e ripuliti');
@@ -196,7 +196,7 @@ begin
   perform public.mi_profile('{"avatar": "1795870000000"}');
   perform pg_temp.ok(public.mi_me()->>'avatar' = '1795870000000' and public.mi_directory('dora')->0 ? 'avatar', 'foto: salvata e mostrata negli elenchi');
   j := public.mi_prices();
-  perform pg_temp.ok((j->>'gross_eur')::int = 1300 and (j->>'net_eur')::int = 1066 and (j->>'usd')::int = 1800, 'prezzo: 13 € IVA inclusa in Europa, 18 $ fuori');
+  perform pg_temp.ok((j->>'gross_eur')::int = 2440 and (j->>'net_eur')::int = 2000 and (j->>'net_eur_y')::int = 20000 and (j->>'usd')::int = 2000, 'prezzo: 20 € + IVA al mese (24,40 €), 200 € + IVA all''anno');
   perform public.mi_away();
   perform pg_temp.ok((select last_seen < now() - interval '30 seconds' from mi_users where id = E), 'app chiusa: gli avvisi ripartono subito');
   -- dati obbligatori dell'attività e PEC confermata con codice
@@ -245,6 +245,36 @@ begin
   delete from mi_push_queue;
   perform pg_temp.come(T::text); perform public.mi_admin_pec('00000000-0000-0000-0000-0000000000a9', false); perform public.mi_admin_pec('00000000-0000-0000-0000-0000000000a9', true);
   perform pg_temp.ok(exists (select 1 from mi_push_queue where user_id = '00000000-0000-0000-0000-0000000000a9' and sent_at is null), 'PEC confermata dal Tecnico: avviso sul telefono dell''attività');
+  -- abbonamento: primo pagamento, rinnovo, margine di 3 giorni, scadenza, disdetta
+  perform pg_temp.come('00000000-0000-0000-0000-0000000000a9'); j := public.mi_me();
+  perform pg_temp.ok(j->>'pay_link_y' like 'https://%' and j->>'portal' like 'https://billing.stripe.com/%' and not (j->>'subscribed')::boolean, 'attività pronta: link mensile e annuale e portale clienti');
+  perform pg_temp.errore('select public.mi_srv_sub(''{"user":"00000000-0000-0000-0000-0000000000a9","ref":"in_x","amount":2440,"currency":"eur","plan":"mese","sub":"sub_x","until":"2030-01-01"}'')', 'l''abbonamento non si registra dal browser');
+  perform set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true);
+  j := public.mi_srv_sub(jsonb_build_object('user', '00000000-0000-0000-0000-0000000000a9', 'ref', 'in_primo', 'amount', 2440, 'currency', 'eur', 'plan', 'mese', 'sub', 'sub_bottega', 'customer', 'cus_b', 'status', 'active', 'from', now(), 'until', now() + interval '1 month'));
+  perform pg_temp.ok((j->>'nuovo')::boolean and public.mi_access('00000000-0000-0000-0000-0000000000a9'), 'abbonamento: primo pagamento registrato, accesso attivo');
+  perform pg_temp.ok(not (public.mi_srv_sub(jsonb_build_object('user', '00000000-0000-0000-0000-0000000000a9', 'ref', 'in_primo', 'amount', 2440, 'currency', 'eur', 'plan', 'mese', 'sub', 'sub_bottega', 'until', now() + interval '1 month'))->>'nuovo')::boolean
+    and (select count(*) from mi_payments where user_id = '00000000-0000-0000-0000-0000000000a9') = 1, 'abbonamento: lo stesso pagamento non si conta due volte');
+  perform pg_temp.errore(format('select public.mi_srv_sub(%L)', jsonb_build_object('user', D, 'ref', 'in_altro', 'amount', 2440, 'currency', 'eur', 'sub', 'sub_bottega', 'until', now())), 'abbonamento: non vale per un altro account');
+  perform pg_temp.ok(public.mi_srv_due() = '[]'::jsonb, 'abbonamento: niente da ricontrollare finché non è in scadenza');
+  update mi_users set paid_until = now() + interval '2 hours', sub_checked_at = null where id = '00000000-0000-0000-0000-0000000000a9';
+  perform pg_temp.ok(public.mi_srv_due() @> '[{"sub":"sub_bottega"}]', 'abbonamento in scadenza: la funzione server lo ricontrolla su Stripe');
+  perform public.mi_srv_sub(jsonb_build_object('user', '00000000-0000-0000-0000-0000000000a9', 'ref', 'in_rinnovo', 'amount', 2440, 'currency', 'eur', 'plan', 'mese', 'sub', 'sub_bottega', 'status', 'active', 'from', now(), 'until', now() + interval '1 month'));
+  perform pg_temp.ok((select paid_until > now() + interval '25 days' from mi_users where id = '00000000-0000-0000-0000-0000000000a9') and (select count(*) from mi_payments where user_id = '00000000-0000-0000-0000-0000000000a9') = 2
+    and public.mi_srv_due() = '[]'::jsonb, 'rinnovo: nuovo pagamento, accesso prolungato');
+  perform pg_temp.ok(jsonb_array_length(public.mi_srv_user('00000000-0000-0000-0000-0000000000a9')->'pending') = 2, 'fatture: due pagamenti da fatturare');
+  perform public.mi_srv_pay_invoice((select min(id) from mi_payments where user_id = '00000000-0000-0000-0000-0000000000a9'), '901', '1/2026', null);
+  perform pg_temp.ok(jsonb_array_length(public.mi_srv_user('00000000-0000-0000-0000-0000000000a9')->'pending') = 1 and (select invoice_number = '1/2026' from mi_users where id = '00000000-0000-0000-0000-0000000000a9'), 'fatture: la prima resta anche sull''account, il rinnovo è da fare');
+  update mi_users set paid_until = now() - interval '2 days' where id = '00000000-0000-0000-0000-0000000000a9';
+  perform pg_temp.ok(public.mi_access('00000000-0000-0000-0000-0000000000a9'), 'rinnovo in ritardo: 3 giorni di margine');
+  update mi_users set paid_until = now() - interval '4 days' where id = '00000000-0000-0000-0000-0000000000a9';
+  perform pg_temp.ok(not public.mi_access('00000000-0000-0000-0000-0000000000a9'), 'abbonamento scaduto: accesso sospeso');
+  perform public.mi_srv_sub_status('00000000-0000-0000-0000-0000000000a9', 'canceled', null);
+  perform pg_temp.ok((select sub_status = 'canceled' from mi_users where id = '00000000-0000-0000-0000-0000000000a9') and public.mi_srv_due() = '[]'::jsonb, 'abbonamento disdetto: non si ricontrolla più');
+  perform pg_temp.come(T::text);
+  perform pg_temp.errore('select public.mi_admin_config(''{"portal":"https://esempio.com/x"}'')', 'portale: solo link di Stripe');
+  perform public.mi_admin_config('{"pay_link_y":"https://buy.stripe.com/annuale","portal":"https://billing.stripe.com/p/login/abc"}');
+  j := public.mi_admin_users();
+  perform pg_temp.ok(j->'config'->>'pay_link_y' = 'https://buy.stripe.com/annuale' and j->'config'->>'portal' = 'https://billing.stripe.com/p/login/abc' and (j->'stats'->>'incasso_eur')::int >= 4880 and j->'stats' ? 'abbonati', 'Tecnico: link annuale, portale, abbonati e incassi dei rinnovi');
   perform pg_temp.ok(public.mi_piva_ok('FR12345678901') and not public.mi_piva_ok('XX123') and not public.mi_piva_ok('00000000000'), 'partita IVA estera UE con prefisso accettata, formati sbagliati no');
   perform pg_temp.come(''); set local role anon;
   perform pg_temp.ok((select count(*) from mi_blocks) = 0 and (select count(*) from mi_links) = 0 and (select count(*) from mi_log) = 0 and (select count(*) from mi_reports) = 0 and (select count(*) from mi_pec_codes) = 0, 'il pubblico non legge blocchi, collegamenti, ricevute, segnalazioni');
