@@ -19,7 +19,8 @@
 <meta name="apple-mobile-web-app-title" content="SunMex">
 <link rel="preload" as="font" type="font/woff2" href="fonts/fredoka-latin-600-normal.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="fonts/nunito-latin-400-normal.woff2" crossorigin>
-<link rel="stylesheet" href="css/miccia.css?v=52">
+<link rel="stylesheet" href="css/miccia.css?v=53">
+<link rel="stylesheet" href="css/cockpit.css?v=53">
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -30,8 +31,9 @@
 <canvas id="boom" aria-hidden="true"></canvas>
 <noscript><p style="padding:24px;color:#fff">Per usare SunMex attiva JavaScript.</p></noscript>
 <script src="vendor/supabase.js"></script>
-<script src="js/en.js?v=52"></script>
-<script src="js/miccia.js?v=52"></script>
+<script src="js/en.js?v=53"></script>
+<script src="js/miccia.js?v=53"></script>
+<script src="js/cockpit.js?v=53" data-fx="0" data-colors="--o1,--o2,--o3" data-when=".nav [data-v=&quot;admin&quot;]" data-cards=".card,.box" data-btns=".btn-pri" data-titles=".scroll h2" data-toast="#toast" data-err="#toast.err"></script>
 <script>
 if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
